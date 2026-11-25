@@ -6471,7 +6471,8 @@ function submitForm(b, asTeacher, colId, publishToClass = false) {
   const me = ME();
   const shots = [];
   let attachState;
-  const maxShots = 4;
+  const maxShots = publishToClass ? Infinity : 4;
+  let preparingClassShots = false;
   const knownStudent = !asTeacher && me?.guest && !me?.preview ? me : null;
   const names = new Set(postsOf(b.id).map((p) => p.studentName).filter(Boolean));
   S.auth.accounts.filter((a) => a.role === 'hs' && (a.joined || []).includes(b.id)).forEach((a) => names.add(a.name));
@@ -6483,7 +6484,7 @@ function submitForm(b, asTeacher, colId, publishToClass = false) {
       ${publishToClass ? `<p class="info-box">Bài giáo viên đăng sẽ hiển thị ngay cho học sinh khi lớp đã bật chia sẻ; không cần duyệt. Bài học sinh nộp vẫn cần duyệt trước khi chia sẻ với bạn khác.</p>${!b.shared ? `<p class="warnline">Lớp này chưa bật chia sẻ. Sau khi đăng, bấm Chia sẻ để cho học sinh mở lớp bằng liên kết.</p>` : ""}` : ''}
       ${publishToClass ? `<p class="sf-submission-info">${ic('users', 'ic-sm')} Người đăng: <strong>${esc(me?.name || ownerLabel(b) || 'Giáo viên')}</strong> · Bài được chia sẻ với cả lớp.</p>` : asTeacher ? `<label class="fld"><span>Họ tên học sinh</span><input id="sf-name" list="sf-names" autocomplete="off" placeholder="Gõ hoặc chọn tên học sinh"><datalist id="sf-names">${[...names].map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>` : `<p class="sf-submission-info">${ic('book','ic-sm')} ${selectedColumn ? 'Nộp vào ' + esc(selectedColumn.name) + '. ' : ''}${b.assignment?.title ? 'Bài: ' + esc(b.assignment.title) + '. ' : ''}Chụp ảnh hoặc gõ bài, rồi điền tên để gửi cho thầy cô.</p>`}
       ${asTeacher && b.layout !== 'tuong' && cols.length ? `<label class="fld"><span>Cột</span><select id="sf-col">${cols.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}<option value="">${b.assignment?.hideCommonGroup ? 'Không phân nhóm' : 'Bài chung'}</option></select></label>` : ''}
-      <div class="fld"><span>${publishToClass ? "Ảnh bài tập / tài liệu" : "Ảnh bài làm"} <em>(tối đa ${maxShots} trang)</em></span>
+      <div class="fld"><span>${publishToClass ? "Ảnh bài tập / tài liệu" : "Ảnh bài làm"} <em>${publishToClass ? "(không giới hạn số lượng ảnh)" : `(tối đa ${maxShots} trang)`}</em></span>
         <div class="shots" id="sf-shots"></div>
       </div>
       <label class="fld"><span>${publishToClass ? 'Nội dung bài tập / thông báo' : asTeacher ? 'Ghi chú hoặc bài gõ' : 'Hoặc gõ bài làm'} <em>(không bắt buộc)</em></span><textarea id="sf-text" rows="4" placeholder="${publishToClass ? 'Nhập yêu cầu học sinh thực hiện, thời hạn và hướng dẫn nộp bài…' : asTeacher ? 'Có thể dán bài làm dạng chữ ở đây.' : 'Em có thể gõ câu trả lời ở đây nếu không chụp ảnh.'}"></textarea></label>
@@ -6507,19 +6508,33 @@ function submitForm(b, asTeacher, colId, publishToClass = false) {
       + (shots.length < maxShots ? `<label class="shot-add">${ic('camera')}<span>Chụp ảnh</span><input type="file" accept="image/*" capture="environment" data-pick></label><label class="shot-add">${ic('image')}<span>Chọn từ máy</span><input type="file" accept="image/*" multiple data-pick></label>` : '');
     $$('[data-rm]', el).forEach((x) => (x.onclick = () => { const s = shots.splice(+x.dataset.rm, 1)[0]; URL.revokeObjectURL(s.url); draw(); }));
     $$('[data-pick]', el).forEach((inp) => inp.addEventListener('change', async () => {
-      const files = Array.from(inp.files || []).slice(0, maxShots - shots.length);
+      if (preparingClassShots) return;
+      const chosen = Array.from(inp.files || []);
+      const files = publishToClass ? chosen : chosen.slice(0, maxShots - shots.length);
       $('#sf-err', el).textContent = '';
+      if (publishToClass && files.length) {
+        preparingClassShots = true;
+        $('#sf-save', el).disabled = true;
+        $('#sf-save', el).textContent = `Đang xử lý ${files.length} ảnh…`;
+        $$('[data-pick], [data-rm]', el).forEach(x => x.disabled = true);
+      }
       for (const f of files) {
         if (!/^image\//.test(f.type) && !/\.(jpe?g|png|webp|heic|gif)$/i.test(f.name)) { $('#sf-err', el).textContent = 'Chỉ nhận ảnh (JPG, PNG, WebP).'; continue; }
-        try { const blob = await shrink(f, 1600, 0.85); if (blob) shots.push({ blob, url: URL.createObjectURL(blob) }); }
+        try { const blob = await shrink(f, 1600, 0.85); if (publishToClass && !el.isConnected) break; if (blob) shots.push({ blob, url: URL.createObjectURL(blob) }); }
         catch (e) { $('#sf-err', el).textContent = 'Không mở được ảnh này. Hãy chụp lại hoặc chọn ảnh khác.'; }
       }
-      draw();
+      if (publishToClass) {
+        preparingClassShots = false;
+        $('#sf-save', el).disabled = false;
+        $('#sf-save', el).innerHTML = ic('send') + 'Đăng cho cả lớp';
+      }
+      if (el.isConnected) draw();
     }));
   };
   draw();
   $('#sf', el).addEventListener('submit', (e) => e.preventDefault());
   $('#sf-save', el).onclick = async () => {
+    if (preparingClassShots) return;
     const err = $('#sf-err', el); err.textContent = '';
     const name = publishToClass ? (me?.name || ownerLabel(b) || 'Giáo viên').trim() : (asTeacher ? $('#sf-name', el) : $('#sf-student-name', el)).value.trim().replace(/\s+/g, ' ');
     const className = asTeacher ? '' : $('#sf-student-class', el).value.trim().toUpperCase();
