@@ -65,7 +65,7 @@ const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 // Multi-Skill AI v1: deterministic subject routing; never execute uploaded instructions.
 function multiSkill(subject: unknown) {
-  const s=String(subject||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase().trim().replace(/\s+/g,' ');
+  const s=String(subject||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d').trim().replace(/\s+/g,' ');
   if (!s || /^(toan|mathematics|math)( |$)/.test(s)) return {id:'legacy', label:'Chấm theo môn hiện hành', rules:''};
   const catalog: [string,string,RegExp,string][]=[
     ['literature','Ngữ văn / Tiếng Việt',/^(ngu van|van|tieng viet|literature)( |$)/,'Phân biệt đọc hiểu, nghị luận xã hội/văn học, kể chuyện, miêu tả, thuyết minh và dạng viết khác theo đề. Đánh giá đúng trọng tâm, bố cục phù hợp thể loại, luận điểm, dẫn chứng, phân tích, liên kết, diễn đạt, chính tả và sáng tạo nếu biểu điểm có yêu cầu. Chấp nhận cách hiểu khác bài mẫu nếu có căn cứ. Không áp đặt bố cục nghị luận lên thơ hoặc sáng tác; không phạt lặp một lỗi ở nhiều tiêu chí. Trích nguyên văn vị trí lỗi, phân biệt lỗi khách quan với gợi ý cải thiện văn phong.'],
@@ -86,7 +86,7 @@ function multiRules(subject: unknown) {
 }
 function multiGradePrompt(subject: unknown,prompt: string) {
   if(multiSkill(subject).id==='legacy') return prompt;
-  return prompt.replace(/2\. TÌM LỖI:[\s\S]*?(?=Nếu ảnh mờ)/,
+  return prompt.replace(/\(Không có\. Hãy tự giải để đối chiếu và chấm theo cách chấm thông thường\.\)/g,'(Chưa có biểu điểm; chỉ nhận xét và yêu cầu bổ sung.)').replace(/2\. TÌM LỖI:[\s\S]*?(?=Nếu ảnh mờ)/,
     '2. TÌM LỖI: ghi câu/đoạn/tiêu chí vào cau, trích đúng minh chứng vào buoc, giải thích loi và giai_thich, đề xuất sua. Không tạo lỗi không có minh chứng.\n'+
     '3. PHÂN TÍCH: nguyen_nhan là giả thuyết, không phán xét học sinh; chưa đủ căn cứ thì ghi rõ.\n'+
     '4. ĐÁNH GIÁ: bang_diem liệt kê từng tiêu chí/câu với cau, diem, toi_da, ly_do có minh chứng. Tổng điểm tối đa phải đúng thang điểm, điểm từng mục trong giới hạn và tổng diem bằng tổng các mục. Chỉ đặt du_can_cu=true khi đủ đề, biểu điểm và bài đọc được; nếu không đặt false, giải thích trong canh_bao. Không tự chế biểu điểm. Nhận xét bằng tiếng Việt, xưng em.\n'+
