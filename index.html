@@ -3991,7 +3991,7 @@ function subscribeCloud() {
     .subscribe();
 }
 async function aiStatus() {
-  try { const r = await api('ai_status'); CAP.aiReady = !!r.ready; CAP.aiModel = r.model || ''; CAP.appCheckKey = r.appcheck_key || ''; CAP.appCheckAppId = r.appcheck_app_id || ''; } catch (e) { CAP.aiReady = false; }
+  try { const r = await api('ai_status'); CAP.aiReady = !!r.ready; CAP.unifiedReview = r.unifiedReview === 1; CAP.reviewConfigured = true; CAP.aiModel = r.model || ''; CAP.appCheckKey = r.appcheck_key || ''; CAP.appCheckAppId = r.appcheck_app_id || ''; } catch (e) { CAP.aiReady = false; }
   renderSoon();
 }
 
@@ -4532,7 +4532,8 @@ async function afterSignIn(fresh) {
   await loadData();
   await loadAiConn();
   subscribeCloud();
-  aiStatus();
+  CAP.reviewConfigured=false; CAP.unifiedReview=false; CAP.aiReady=false;
+  CAP.reviewStatus=aiStatus();
   enterApp(prof.id, fresh);
   wakeAgentReview();
   loadMyAvatar(prof.id);
@@ -4772,7 +4773,7 @@ function isTeacherAnnouncement(p) {
 const finalScore = (p) => {
   if (isTeacherAnnouncement(p)) return null;
   if (S.guest && (p.studentAcc !== S.meId || !p.teacher?.approvedAt)) return null;
-  return p.teacher && isNum(p.teacher.score) ? p.teacher.score : p.ai && isNum(p.ai.diem) ? p.ai.diem : null;
+  return p.teacher && isNum(p.teacher.score) ? p.teacher.score : !p.teacher?.assist?.a && p.ai && isNum(p.ai.diem) ? p.ai.diem : null;
 };
 const peerPost = (p) => !!(S.guest && p && !isTeacherAnnouncement(p) && p.studentAcc !== S.meId);
 /* Browser-level deterrents, scoped to classmates' work; own work and teacher tools remain usable. */
@@ -4799,17 +4800,18 @@ document.addEventListener('keydown',e=>{
 const studentCanEdit = (p) => !!(p && S.guest && p.by === 'hs' && p.studentAcc === S.meId &&
   p.editable !== false && !p.graded && !p.ai && !p.aiAt && !p.teacher?.approvedAt && !isNum(p.teacher?.score) && !S.grading.has(p.id));
 function status(p) {
-  if (isTeacherAnnouncement(p)) return 'notice';
-  if (S.grading.has(p.id)) return 'dang';
-  if (p.teacher?.approvedAt) return 'duyet';
-  if (p.ai || p.graded) return 'ai';
-  return 'cho';
+  const state = gradeState(p);
+  if (state === 'notice') return 'notice';
+  if (state === 'approved') return 'duyet';
+  if (state === 'running') return 'dang';
+  return state === 'ready' ? 'ai' : 'cho';
 }
 function chip(p) {
   const s = status(p);
   if (s === 'notice') return '<span class="chip chip-info">Bài giáo viên</span>';
   if (s === 'dang') return '<span class="chip chip-info chip-run"><i></i>AI đang chấm</span>';
   if (s === 'duyet') return '<span class="chip chip-ok"><i></i>Thầy cô đã duyệt</span>';
+  if (!S.guest && gradeState(p)==='failed') return '<span class="chip chip-warn">Cần thử lại</span>';
   if (s === 'ai') return '<span class="chip chip-info"><i></i>' + (S.guest ? 'Chờ thầy cô duyệt' : 'AI đã chấm') + '</span>';
   return '<span class="chip chip-warn"><i></i>Chờ chấm</span>';
 }
@@ -5623,7 +5625,7 @@ function renderBoard(b) {
 const reviewPosts = (b) => sortPosts(boardPostList(b).filter((p) => !isTeacherAnnouncement(p) && status(p) !== 'duyet'), 'old');
 /* Teacher-only, server-authored diagnostic. Do not display AI retry internals to students. */
 function teacherAutoGradeNotice(p) {
-  const grade = !p.ai && p.teacher?.assist?.autoGrade;
+  const grade = !p.ai && !p.teacher?.assist?.a && p.teacher?.assist?.autoGrade;
   if (!grade || !['failed', 'retrying'].includes(grade.status) || !isGV()) return '';
   const attempts = Number.isSafeInteger(grade.attempts) ? grade.attempts : 1;
   const notice = grade.status === 'retrying'
@@ -5636,12 +5638,11 @@ function teacherAutoGradeNotice(p) {
 function reviewForm(b) {
   const draw = () => {
     const list = reviewPosts(b);
-    const ungraded = list.filter((p) => !p.ai && !S.grading.has(p.id) && ((p.images||[]).length || String(p.text||'').trim())).length;
+    const ungraded = batchCandidates(b).length;
     const max = b.assignment?.maxScore || 10;
     return `<div class="modal-b rv">
-      <p class="meta">Bài học sinh mới nộp và bài AI đã chấm nhưng thầy cô chưa duyệt điểm. Mở từng bài để xem lỗi, sửa điểm và ghi lời phê.</p>
+      <p class="meta">Chấm hàng loạt chỉ lấy bài mới hoặc bài lỗi. Bài đang xử lý, có bản nháp hoặc đã duyệt được bỏ qua.</p>
       ${ungraded ? `<div class="rv-batch"><span>${ungraded} bài chưa chấm</span><button class="btn btn-ai" data-rv-all ${S.batch || !aiOn() ? 'disabled' : ''}>✨ Chấm ${ungraded} bài bằng AI</button></div>${aiOn() ? '' : '<p class="meta">AI chấm bài chưa bật. Thầy cô vẫn chấm tay được trong từng bài.</p>'}` : ''}
-      ${b.name === 'MC07-4' && (isGV() || isAdmin()) && k09Pending(b).length ? `<div class="rv-batch"><span>${k09Pending(b).length} bài KT01–KT23 chưa chấm (dữ liệu thử K09)</span><button class="btn btn-ai" data-rv-k09 ${S.batch ? 'disabled' : ''}>✨ Chấm riêng KT bằng Gemini · Google</button></div><p class="meta">Chỉ chấm bài có mã KT01–KT23, lớp K09_TEST; không chấm bài học sinh thật, không tự duyệt điểm. Kiểm tra kết nối Firebase AI Logic trước khi chấm.</p>` : ''}
       ${list.length ? `<ul class="rv-list">${list.map((p) => { const fs = finalScore(p); return `<li><span class="pav" aria-hidden="true">${esc(String(p.studentName || '?').trim().slice(0, 1) || '?')}</span><div><strong>${esc(p.studentName || 'Chưa có tên')}</strong><small>${vnTime(p.createdAt)} · ${p.by === 'hs' ? 'Học sinh tự nộp' : 'Giáo viên chụp'}</small>${teacherAutoGradeNotice(p)}</div>${chip(p)}${fs != null ? `<span class="rv-score">${fmt(fs)}<small>/${max}</small></span>` : ''}<button class="btn btn-sm btn-soft" data-rv-open="${p.id}">${ic('eye', 'ic-sm')}Mở bài</button></li>`; }).join('')}</ul>`
         : `<div class="empty">${ic('check')}<h3>Không còn bài chờ duyệt</h3><p>Mọi bài trong bảng đã có điểm thầy cô duyệt.</p></div>`}
     </div>`;
@@ -5661,13 +5662,15 @@ function reviewForm(b) {
     try {
       const summary = await gradeAll(b);
       statusLine.textContent = summary.message;
-      btn.textContent = 'Đã xử lý · Xem thông báo bên dưới';
+      btn.textContent = 'Cập nhật danh sách';
     } catch (e) {
       statusLine.textContent = 'Không chấm được: ' + aiMsg(e);
       btn.textContent = 'Thử chấm lại';
-    } finally { btn.disabled = false; }
-  });
-  $('[data-rv-k09]', el)?.addEventListener('click', () => { m.close(); gradeK09WithFirebase(b); });
+    } finally {
+      btn.disabled = false;
+      btn.onclick = () => { m.close(); reviewForm(b); };
+    }
+  }, { once:true });
   $$('[data-rv-open]', el).forEach((x) => (x.onclick = () => { m.close(); openDetail(x.dataset.rvOpen, false); }));
 }
 /* ---------- bố cục, màu thẻ, liên kết ---------- */
@@ -5890,16 +5893,13 @@ function postCard(p, studentView) {
   const likes = tm.likes || [], comments = tm.comments || [];
   const liked = likes.includes(S.meId);
   const grading = S.grading.has(p.id);
-  const fileOnly = !!p.attachments?.length && !(p.images||[]).length && !String(p.text||'').trim();
-  const agentV2 = p.by === 'hs' && b?.assignment?.agentReviewV2 === true && b.autoGrade !== false;
-  const autoGrade = gv && !agentV2 && !announcement && !fileOnly && !p.ai && !grading && aiOn();
+  const submissionState = gradeState(p);
   const { text: body, links } = splitLinks(p.text);
   const media = img ? `<span class="pthumb">${src ? `<img src="${esc(src)}" alt="Ảnh bài làm của ${esc(p.studentName)}" loading="lazy">` : ''}${p.images.length > 1 ? `<span class="more">${p.images.length} ảnh</span>` : ''}</span>` : '';
   const text = body ? `<span class="ptext">${esc(body)}</span>` : '';
   const approved = !!tm.approvedAt;
   const aiLabel = announcement ? '📘 Xem bài giáo viên giao' : !gv && p.studentAcc === S.meId && approved ? '📝 Xem điểm và nhận xét' : !gv && approved ? '📝 Xem bài và nhận xét' : grading ? '✨ AI đang phân tích…'
-    : gv ? (agentV2 ? '✨ AgentReview V2' + (approved ? ' · Đã duyệt' : p.teacher?.assist?.a ? ' · Chờ duyệt' : '')
-      : fileOnly ? '📎 Xem tệp · Chấm thủ công' : '✨ Phân tích AI' + (approved ? ' · Đã duyệt' : p.ai ? ' · Chờ duyệt' : ''))
+    : gv ? ({approved:'Xem kết quả',running:'AI đang chấm…',ready:'Xem và duyệt',failed:'Xem bài · Thử lại',waiting:'Mở bài để chấm'}[submissionState] || 'Xem bài')
     : p.by === 'gv' ? '📘 Xem bài đã đăng'
     : p.practice?.length ? '📚 Làm bài luyện tập (' + p.practice.reduce((n, v) => n + (v.exercises?.length || 0), 0) + ' bài)'
     : p.ai || tm.note ? '✨ Xem nhận xét' : 'Xem bài đã nộp';
@@ -5917,7 +5917,7 @@ function postCard(p, studentView) {
     ${peerPost(p) ? '' : linkChips(links, false)}
     ${!gv ? `<p class="student-post-label">${announcement ? '📘 Bài giáo viên · Cả lớp xem' : p.studentAcc === S.meId ? 'Bài của em' : 'Bài của bạn · Chỉ xem'}</p>` : ''}
     ${!gv && approved ? studentFeedbackInlineHtml(p) : ''}
-    <button class="btn ${announcement ? 'btn-soft' : 'btn-ai ai-entry'}" data-act="open-post" data-id="${p.id}" ${autoGrade ? 'data-grade="1"' : ''}>${aiLabel}</button>
+    <button class="btn ${announcement ? 'btn-soft' : 'btn-ai ai-entry'}" data-act="open-post" data-id="${p.id}">${aiLabel}</button>
     ${gv && canManage(b) && !announcement && b.columns?.length ? `<div class="post-move-row"><span class="post-move-location" title="Vị trí hiện tại: ${esc(moveLabel)}">${esc(moveLabel)}</span><button type="button" class="btn btn-sm btn-soft" data-act="p-move" data-id="${esc(p.id)}" aria-label="Di chuyển bài của ${esc(p.studentName)}">${ic('next','ic-sm')}Di chuyển bài</button></div>` : ''}
     ${!gv && studentCanEdit(p) ? `<div class="student-post-actions"><button class="btn btn-sm" data-act="student-edit" data-id="${p.id}">${ic('pencil','ic-sm')}Sửa bài</button><button class="btn btn-sm btn-danger" data-act="student-delete" data-id="${p.id}">${ic('trash','ic-sm')}Xóa bài</button></div>` : !gv && p.by === 'hs' && p.studentAcc === S.meId ? `<p class="student-post-locked">${ic('lock','ic-sm')}Bài đã chấm · không thể sửa hoặc xóa</p>` : ''}
     ${showFoot ? `<div class="pfoot">${gv ? `<button class="preact${liked ? ' on' : ''}" data-act="p-like" data-id="${p.id}" aria-pressed="${liked}" aria-label="Thích bài của ${esc(p.studentName)}">${ic(liked ? 'heart-f' : 'heart', 'ic-sm')}${likes.length}</button>` : `<span class="preact${likes.length ? ' on' : ''}">${ic(likes.length ? 'heart-f' : 'heart', 'ic-sm')}${likes.length}</span>`}<button class="preact" data-act="open-post" data-id="${p.id}" data-focus="cmt" aria-label="Nhận xét bài của ${esc(p.studentName)}">${ic('msg', 'ic-sm')}${comments.length}<span>Nhận xét</span></button>${fs != null ? `<span class="score-pill" title="${approved ? 'Điểm thầy cô đã duyệt' : 'Điểm AI đề xuất'}">${fmt(fs)}<small>/${max}</small></span>` : ''}</div>` : ''}
@@ -6357,7 +6357,8 @@ function boardForm(b) {
         <label class="chk"><input type="checkbox" id="bf-feedback" ${studentView.showFeedback!==false?'checked':''}> Hiển thị nhận xét của giáo viên ở bên phải khi xem bài đã duyệt</label>
         <label class="chk"><input type="checkbox" id="bf-similar" ${studentView.showSimilar!==false?'checked':''}> Hiển thị câu hỏi bài tập tương tự (không có đáp án) sau khi chấm</label>
       </section>
-      <label class="chk"><input type="checkbox" id="bf-agent-v2" ${(isNew || a.agentReviewV2===true)?'checked':''}> Bật AgentReview V2 cho bảng này (xử lý hàng chờ trên máy chủ; không tự duyệt điểm)</label>
+      <label class="chk"><input type="checkbox" id="bf-agent-v2" ${(isNew || d.autoGrade!==false)?'checked':''}> Tự động chấm nháp khi học sinh nộp bài</label>
+      <p class="meta">Tắt để chỉ chấm khi giáo viên yêu cầu. Điểm và nhận xét chỉ công bố sau khi giáo viên duyệt.</p>
       <p class="meta">Khi bật, máy chủ tự đề xuất điểm, viết nhận xét và tìm nguyên nhân sai. Giáo viên duyệt một lần để gửi điểm và nhận xét cho học sinh.</p>
       ${isNew ? '' : `<label class="chk"><input type="checkbox" id="bf-arch" ${d.archived ? 'checked' : ''}> Lưu trữ bảng</label>`}
       <p class="form-err" id="bf-err" role="alert"></p>
@@ -6429,7 +6430,7 @@ function boardForm(b) {
       assignment: { ...a, description: $('#bf-desc', el).value.trim(), icon: savedSymbol, bg, bgColor, bgImage, maxScore: a.maxScore || 10,
         studentView: { showFeedback: $('#bf-feedback', el).checked, showSimilar: $('#bf-similar', el).checked },
         agentReviewV2: $('#bf-agent-v2', el).checked },
-      autoGrade: d.autoGrade !== false, private: d.private !== false,
+      autoGrade: $('#bf-agent-v2', el).checked, private: d.private !== false,
       pinned: !!d.pinned, starred: !!d.starred,
       archived: $('#bf-arch', el) ? $('#bf-arch', el).checked : !!d.archived
     };
@@ -7020,7 +7021,7 @@ function aiConnectForm() {
   const m = openModal({
     title: 'Kết nối AI chấm bài',
     body: `<div class="modal-b" id="ac">
-      <p class="meta">Chọn AI dùng khi thầy cô bấm <b>Chấm bằng AI</b> và trong Trợ lý AI. Có thể kết nối thêm tài khoản Gemini, ChatGPT hoặc Claude của riêng thầy cô.</p>
+      <p class="meta">Chọn AI dùng khi thầy cô bấm <b>Chấm bằng AI</b> và trong Trợ lý AI. Khi có khóa chung, hệ thống chấm nháp trên máy chủ hỗ trợ quy trình mới. Có thể kết nối thêm tài khoản Gemini, ChatGPT hoặc Claude của riêng thầy cô.</p>
       <div class="prov-list" role="radiogroup" aria-label="Chọn AI chấm bài"></div>
       <div id="ac-detail"></div>
       <p class="store-note" style="margin-top:0">${ic('lock')}<span>Khóa lưu trong tài khoản của thầy cô, chỉ thầy cô dùng được; Quản trị hệ thống cũng không xem được. Khi chấm, ảnh bài làm được gửi thẳng từ máy của thầy cô tới AI đã chọn. Thầy cô kiểm tra và quyết định điểm.</span></p>
@@ -7360,129 +7361,153 @@ confidence là low, medium hoặc high. Không tìm thấy lỗi có căn cứ t
   }
   throw { code: 'bad_action', message: 'Yêu cầu không hợp lệ.' };
 }
-async function gradePost(id, signal) {
-  const p = getPost(id); if (!p) return;
-  if (isTeacherAnnouncement(p)) throw { code: 'forbidden', message: 'Bài giáo viên giao cho lớp không được chấm điểm.' };
-  const b = getBoard(p.boardId);
-  const me = ME();
+// One active teacher-only draft per submission. Existing ai fields are read-only.
+function gradeState(p) {
+  if (!p || isTeacherAnnouncement(p)) return 'notice';
+  const a = p.teacher?.assist, job = a?.agentReview;
+  if (p.teacher?.approvedAt || p.teacher?.score != null || a?.a?.review?.status === 'approved') return 'approved';
+  if (S.grading.has(p.id) || (job?.kind === 'analysis' && job.status === 'running' && job.until > Date.now())) return 'running';
+  if (a?.a || p.ai || p.aiAt || p.graded) return 'ready';
+  return job?.status === 'failed' ? 'failed' : 'waiting';
+}
+function canQueue(p, b) {
+  return !!b && !b.archived && !b.trashed && !S.guest && (canManage(b) || (b.demo && isGV())) &&
+    ['waiting','failed'].includes(gradeState(p)) && (p.by === 'hs' || p.teacher?.postType === 'student_work') &&
+    !!(p.text?.trim() || p.images?.length || p.attachments?.length || p.teacher?.assist?.ctx?.transcript?.trim());
+}
+function batchCandidates(b) {
+  return reviewPosts(b).filter(p => canQueue(p, b));
+}
+function draftFromGrade(ai, p, b, source) {
+  const max = Number(b.assignment?.maxScore) || 10;
+  const errors = (ai.loi_sai || []).slice(0, 12).map((e, i) => ({
+    id: 'e' + (i + 1), title: e.loi, skill: e.ky_nang || e.cau || 'Bài làm',
+    evidence: e.buoc || e.vi_tri || e.cau, hypothesis: e.nguyen_nhan || '',
+    verificationQuestion: 'Em có thể giải thích cách làm ở bước này?', remediation: e.sua || '',
+    confidence: 'medium', decision: 'pending', teacherCause: '', verificationEvidence: ''
+  })).filter(e => e.title && e.evidence);
+  const ctx = { ...asDefaults(b), ...p.teacher?.assist?.ctx };
+  const feedback = ai.nhan_xet || '';
+  const supported = multiSkill(ctx.subject).id === 'legacy' || ai.skill === multiSkill(ctx.subject).id + '@1.0';
+  const score = supported && Number(ai.diem_toi_da) === max && Number.isFinite(ai.diem) && ai.diem>=0 && ai.diem<=max ? ai.diem : null;
+  return { id: uid('a'), revision: uid('rev'), at: now(), model: source, ctx: assistCtxOf(ctx),
+    analysis: { summary: feedback || 'Giáo viên đối chiếu bài làm trước khi duyệt.', strengths: ai.diem_manh || [],
+      limitations: ai.canh_bao ? [ai.canh_bao] : [], feedback, errors, maxScore: max, suggestedScore: score,
+      scoreReason: (ai.bang_diem || []).map(r => r.cau + ': ' + r.diem + '/' + r.toi_da + ' ' + (r.ly_do || '')).join('\n').slice(0,1200) },
+    review: { status:'draft', feedback, score:null, by:'', byName:'', at:0 }, practice:null };
+}
+// Personal providers share the server worker's compare-and-swap and lease format.
+// Both writes check the original text, photos, files and previous teacher snapshot.
+async function saveGradeSnapshot(p, teacher) {
+  if (getPost(p.id)?.boardId !== p.boardId || S.guest) throw new Error('Phiên chấm đã thay đổi.');
+  if (p.boardId === DEMO_ID) {
+    S.demoPosts.set(p.id, { ...p, teacher }); renderSoon(); return { ...p, teacher };
+  }
+  const { data, error } = await CAP.sb.rpc('update_post_teacher_if_unchanged', {
+    p_id:p.id, p_board:p.boardId, p_owner:p.ownerAcc, p_expected_teacher:p.teacher ?? null,
+    p_expected_work:[p.text, (p.images||[]).map(({path})=>({path})), p.attachments || []], p_teacher:teacher
+  });
+  if (error || !data) throw new Error('Bài vừa thay đổi hoặc đang được chấm. Hãy mở lại để xem bản mới.');
+  adoptTeacherPatch(p.id, p.teacher, teacher);
+  return { ...p, teacher };
+}
+async function providerDraft(p, b, signal, trigger) {
+  if (!b.demo && !await schoolManagerFeatureAllowed(b, 'agentReview')) throw new Error('Không thể chấm AI ở bảng này.');
+  const old = p.teacher?.assist || {}, started = now();
+  const job = { kind:'analysis', status:'running', lease:uuid(), until:started+180000, trigger,
+    attempts:Number(old.agentReview?.attempts || 0)+1, draftId:old.a?.id || '',
+    ...(b.assignment?.agentReviewV2 && b.autoGrade !== false ? {v2:true} : {}) };
+  const claimed = await saveGradeSnapshot(p, { ...p.teacher, assist:{ ...old, agentReview:job } });
+  const finish = async (state, patch) => {
+    const result = { kind:'analysis', status:state, attempts:job.attempts, trigger, updatedAt:now(), ...(job.v2 ? {v2:true} : {}) };
+    await saveGradeSnapshot(claimed, { ...claimed.teacher, ...(state==='ready'?{notePrivate:true}:{}), assist:{ ...old, ...patch, agentReview:result } });
+  };
+  try {
+    const work = old.media === false ? { ...p, images:[], attachments:[] } : p;
+    if (work.attachments?.length) throw new Error('AI hiện tại chưa đọc được tệp đính kèm. Hãy kiểm tra tệp trước khi nhập điểm.');
+    if (!work.text?.trim() && !work.images?.length && !old.ctx?.transcript?.trim())
+      throw new Error('Cần thêm nội dung bài hoặc ảnh để chấm bằng AI đã chọn.');
+    let ai;
+    // Background work never consumes an individual more recently selected key.
+    const background = trigger === 'automatic';
+    const shared = CAP.aiReady && ((b.assignment?.agentReviewV2 && b.autoGrade !== false) || !clientProv());
+    if (!shared) ai = await gradeGoogle(work, b, signal, background);
+    else {
+      // Stateless inference on older installations. This endpoint does not save scores.
+      const images = await postImagesB64(work);
+      const answer = old.ctx || {};
+      const r = await api('grade_demo', { images, text:[p.text,answer.transcript].filter(Boolean).join('\n'),
+        assignment:{ ...b.assignment, prompt:answer.task || b.assignment?.prompt, answerKey:answer.criteria || b.assignment?.answerKey },
+        subject:answer.subject || b.subject, grade:answer.grade || b.grade, answer_context:answer }, signal);
+      ai = r.ai;
+    }
+    if (signal?.aborted || now() >= job.until) throw { code:'cancelled' };
+    const a = draftFromGrade(ai, p, b, shared ? (CAP.aiModel || 'Gemini') : background ? 'Google' : aiNow());
+    await finish('ready', { a, ...(old.a ? { history:[...(old.history || []),old.a].slice(-10) } : {}) });
+    return 'ready';
+  } catch (error) {
+    try { await finish(old.a ? 'ready' : 'failed', {}); } catch { /* newer revision wins */ }
+    throw error;
+  }
+}
+async function gradePost(id, signal, trigger = 'manual') {
+  const p = getPost(id), b = p && getBoard(p.boardId);
+  const state = gradeState(p);
+  if (!b || S.guest || (!b.demo && !canManage(b)) || !isGV() || b.archived || b.trashed || state === 'notice') return 'blocked';
+  if (trigger === 'regrade' ? state !== 'ready' : !canQueue(p, b)) return 'skipped';
+  if (signal?.aborted) throw { code:'cancelled' };
   S.grading.add(id); renderSoon();
   try {
-    if (!me?.guest && clientProv()) {
-      // AI chạy ngay trong trình duyệt của thầy cô (Gemini · Google hoặc khóa riêng), rồi lưu kết quả vào bài.
-      const ai = await gradeGoogle(p, b, signal);
-      ai.nguon = aiNow();
-      const cur = getPost(id); if (!cur) return;
-      if (cur.text !== p.text || canon(cur.images) !== canon(p.images))
-        throw { code: 'stale_submission', message: 'Bài đã thay đổi trong lúc AI chấm. Hãy chấm lại.' };
-      const np = { ...cur, ai, aiAt: now() };
-      if (!await savePost(np, ['ai', 'ai_at'])) throw { code: 'server', message: 'Chưa lưu được kết quả chấm AI.' };
-      renderSoon();
-      return ai;
+    if (CAP.reviewStatus) await CAP.reviewStatus;
+    const auto = p.by === 'hs' && b.assignment?.agentReviewV2 === true && b.autoGrade !== false;
+    const current = getPost(id);
+    if (!current || current.boardId !== p.boardId || canon(current.teacher) !== canon(p.teacher) || S.guest)
+      return 'skipped';
+    if (!b.demo && CAP.aiReady && CAP.unifiedReview) {
+      const a = p.teacher?.assist?.a;
+      const r = await api('grade_draft', { post_id:id, trigger, expected:a?.revision || a?.id || (p.aiAt ? new Date(p.aiAt).toISOString() : '') }, signal);
+      if (r.teacher) {
+        const cur = getPost(id), lease = cur?.teacher?.assist?.agentReview;
+        if (cur && (canon(cur.teacher)===canon(p.teacher) || (lease?.status==='running' && r.teacher.assist?.agentReview?.attempts===lease.attempts))) {
+          adoptTeacherPatch(id,cur.teacher,r.teacher);
+        }
+      }
+      return r.state;
     }
-    let r;
-    if (b.demo) {
-      if (me?.guest) throw { code: 'demo_guest' };
-      const blobs = await Promise.all((p.images || []).slice(0, 4).map(blobFor));
-      const images = await Promise.all(blobs.map(async (x) => ({ mime: x.type || 'image/png', data: await blobB64(x) })));
-      r = await api('grade_demo', { images, text: p.text || '', assignment: b.assignment, subject: b.subject, grade: b.grade, answer_context: p.teacher?.assist?.ctx || {} }, signal);
-    } else if (me?.guest) {
-      r = await api('student_grade', { code: b.code, token: me.token, post_id: id }, signal);
-    } else {
-      r = await api('grade', { post_id: id }, signal);
+    if (!b.demo && auto && CAP.aiReady && trigger !== 'regrade') {
+      const r = await api('agent_review', { operation:'run_analysis', post_id:id }, signal);
+      return r.started ? 'queued' : 'skipped';
     }
-    const cur = getPost(id); if (!cur) return;
-    const np = me?.guest && r.post ? rowToPost(r.post, me.id) : { ...cur, ai: r.ai, aiAt: r.ai_at ? ts(r.ai_at) : now() };
-    if (b.demo) S.demoPosts.set(id, np); else S.posts.set(id, np);
-    renderSoon();
-    return r.ai;
+    return await providerDraft(p,b,signal,trigger);
   } finally { S.grading.delete(id); renderSoon(); }
 }
 async function gradeAll(b) {
-  const pend = postsOf(b.id).filter((p) => !isTeacherAnnouncement(p) && !p.ai && !S.grading.has(p.id) && ((p.images||[]).length || String(p.text||'').trim()));
-  if (!pend.length) {
-    const message = 'Không có ảnh hoặc bài gõ để AI chấm. Tệp Word, PDF, video cần thầy cô xem và chấm thủ công.';
-    toast(message);
-    return { success: 0, failed: 0, total: 0, message };
-  }
+  if (S.batch) return { message:'Đang có một đợt chấm AI.' };
+  const pend = batchCandidates(b);
   const ctl = new AbortController();
-  S.batch = { boardId: b.id, done: 0, total: pend.length, ctl };
-  render();
-  toast('Đã bắt đầu chấm ' + pend.length + ' bài bằng AI. Theo dõi trạng thái trong cửa sổ Chờ duyệt.');
-  let okCount = 0, failCount = 0, lastFailure = '';
-  for (const p of pend) {
-    if (ctl.signal.aborted) break;
-    try { await gradePost(p.id, ctl.signal); okCount++; }
-    catch (e) {
-      if (e?.code === 'cancelled') break;
-      failCount++;
-      lastFailure = aiMsg(e);
-      toast(p.studentName + ': ' + lastFailure);
-      if (STOP_CODES.has(e?.code)) break;
-    }
-    if (S.batch) S.batch.done++;
-    render();
-  }
-  S.batch = null; render();
-  const message = 'Kết quả chấm AI: ' + okCount + '/' + pend.length + ' bài thành công.' +
-    (failCount ? ' ' + failCount + ' bài lỗi. ' + lastFailure : '') +
-    (okCount < pend.length ? ' Đóng cửa sổ và mở lại Chờ duyệt để kiểm tra các bài chưa có điểm.' : '');
-  toast(message);
-  return { success: okCount, total: pend.length, failed: failCount, message };
-}
-
-/* Chỉ chấm các bài kiểm thử K09 có nhãn rõ, không tác động tới bài học sinh thật. */
-function k09Pending(b) {
-  if (!b || b.name !== 'MC07-4') return [];
-  return postsOf(b.id).filter((p) =>
-    p.studentClass === 'K09_TEST'
-    && /^KT(?:0[1-9]|1[0-9]|2[0-3])$/.test(String(p.studentName || ''))
-    && /^KIỂM THỬ K09 - ĐỢT [123] - MÃ KT/.test(String(p.text || ''))
-    && !p.ai && !S.grading.has(p.id)
-  ).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-}
-async function gradeK09WithFirebase(b) {
-  if (!isGV() && !isAdmin()) { toast('Chỉ tài khoản giáo viên hoặc quản trị mới được chấm K09.'); return; }
-  const pend = k09Pending(b);
-  if (!pend.length) { toast('Không còn bài KT01–KT23 nào chờ chấm trong MC07-4.'); return; }
-  if (S.batch) { toast('Đang có đợt chấm khác. Hãy hoàn tất hoặc dừng trước khi tiếp tục.'); return; }
-  // Không bắt đầu bất kỳ bài nào trước khi xác minh Gemini AI Logic thực sự sẵn sàng.
+  const batch = { boardId:b.id, done:0, total:pend.length, ctl };
+  S.batch = batch;
+  let success=0, failed=0, queued=0, lastFailure='';
   try {
-    const test = await gaiJson('Kiểm tra kết nối Gemini. Chỉ trả về JSON {"ok":true}. Không có dữ liệu học sinh.', []);
-    if (!test || test.ok !== true) throw { code: 'g_error', message: 'Gemini trả kết quả thử kết nối không hợp lệ.' };
-  } catch (e) {
-    toast('Chưa thể chấm K09 qua Firebase: ' + aiMsg(e));
-    return;
-  }
-  const ctl = new AbortController();
-  S.batch = { boardId: b.id, done: 0, total: pend.length, ctl };
-  render();
-  let completed = 0;
-  for (const item of pend) {
-    if (ctl.signal.aborted) break;
-    S.grading.add(item.id);
-    try {
-      const latest = getPost(item.id);
-      if (!latest || latest.ai) continue;
-      const ai = await gradeGoogle(latest, b, ctl.signal, true);
-      ai.nguon = 'Gemini · Google · ' + (GAI.workingModel || GAI_MODEL);
-      const after = getPost(item.id);
-      if (!after || after.ai) continue;
-      const saved = await savePost({ ...after, ai, aiAt: now() }, ['ai', 'ai_at']);
-      if (!saved) throw { code: 'server', message: 'Không lưu được kết quả chấm KT, đã dừng để giữ dữ liệu.' };
-      completed++;
-    } catch (e) {
-      if (e?.code === 'cancelled') break;
-      toast('Chấm ' + item.studentName + ' không thành công: ' + aiMsg(e));
-      if (STOP_CODES.has(e?.code) || e?.code === 'server') break;
-    } finally {
-      S.grading.delete(item.id);
-      if (S.batch) S.batch.done++;
-      render();
+    for (const item of pend) {
+      if (ctl.signal.aborted || S.batch !== batch) break;
+      const p = getPost(item.id);
+      if (!p || p.boardId !== b.id || !canQueue(p, getBoard(b.id))) continue;
+      try {
+        const result = await gradePost(item.id,ctl.signal,'batch');
+        if (result === 'ready') success++;
+        else if (result === 'queued' || result === 'running') queued++;
+      } catch(e) {
+        if (e?.code === 'cancelled') break;
+        failed++; lastFailure=aiMsg(e);
+        if (STOP_CODES.has(e?.code) || e?.code === 'busy') break;
+      }
+      batch.done++; renderSoon();
     }
-  }
-  S.batch = null;
-  render();
-  toast('Gemini · Google đã chấm và lưu ' + completed + '/' + pend.length + ' bài kiểm thử K09. Giáo viên cần xác minh trước khi duyệt.');
+  } finally { if (S.batch === batch) S.batch=null; renderSoon(); }
+  const remaining=pend.length-success-failed-queued;
+  const message=pend.length ? [success+' bản nháp',queued+' yêu cầu đang chờ',failed+' lỗi',remaining+' bài bỏ qua hoặc chưa xử lý'].join(' · ')+(lastFailure?' · '+lastFailure:'') : 'Không có bài mới cần chấm.';
+  toast(message); return { success, queued, failed, total:pend.length, message };
 }
 
 /* ---------- cài đặt hệ thống (chỉ Quản trị) ---------- */
@@ -7748,7 +7773,7 @@ function openDetail(id, autoGrade, focus) {
     if (media && !media.innerHTML.trim()) media.innerHTML = '<p class="meta">Ảnh hoặc tệp đính kèm chưa tải được. Nhận xét vẫn hiển thị ở bên cạnh.</p>';
   }
   if (!announcement && !gv && S.guest) { studentPracticeRefresh(id); studentSimilarRefresh(id); }
-  if (!announcement && autoGrade && gv && !p.ai) runGrade(id);
+  if (!announcement && autoGrade && gv && canQueue(p, b)) runGrade(id);
   if (focus === 'agent-review' && detail.as) {
     detail.as.step = 1;
     asRender(detail.as);
@@ -8005,21 +8030,22 @@ function drawSide() {
   /* Thầy cô: mục nhận xét có Trợ lý AI cho bài làm (theo mẫu Tường học tập Ai), danh sách nhận xét và ô Viết nhận xét. */
   const cmtHtml = gv
     ? `<section class="blk pd-cmt" id="pd-cmt" aria-label="Nhận xét riêng của giáo viên">
-      <header class="pd-review-heading"><h4>Nhận xét của giáo viên</h4><p class="meta">${p.by === 'hs' && (b.assignment?.agentReviewV2 === true || p.teacher?.notePrivate) ? 'Điểm và nhận xét đã duyệt qua AgentReview V2 được gửi vào kết quả cá nhân của học sinh.' : 'Cả lớp xem được bài và nhận xét đã chia sẻ. Điểm chỉ hiển thị cho chủ bài.'}</p>${p.by === "hs" && p.teacher?.approvedAt && p.studentToken?.length >= 16 ? `<button type="button" class="btn btn-sm btn-soft" data-pd="copy-student-result">${ic("copy","ic-sm")} Sao chép liên kết điểm riêng gửi cho học sinh</button>` : ""}</header>
+      <header class="pd-review-heading"><h4>Nhận xét của giáo viên</h4><p class="meta">${p.by === 'hs' && (b.assignment?.agentReviewV2 === true || p.teacher?.notePrivate) ? 'Điểm và nhận xét đã duyệt được gửi vào kết quả cá nhân của học sinh.' : 'Cả lớp xem được bài và nhận xét đã chia sẻ. Điểm chỉ hiển thị cho chủ bài.'}</p>${p.by === "hs" && p.teacher?.approvedAt && p.studentToken?.length >= 16 ? `<button type="button" class="btn btn-sm btn-soft" data-pd="copy-student-result">${ic("copy","ic-sm")} Sao chép liên kết điểm riêng gửi cho học sinh</button>` : ""}</header>
       <div id="pd-assist-slot"></div>
-      ${p.ai && !S.grading.has(p.id) ? `<details class="pd-review-history"><summary>${ic('sparkles','ic-sm')} Xem kết quả AI chấm và lỗi sai từng câu</summary>${aiPartsHtml(p, b)}</details>` : ''}
+      ${p.ai && !p.teacher?.assist?.a && !S.grading.has(p.id) ? `<details class="pd-review-history"><summary>${ic('sparkles','ic-sm')} Xem kết quả AI chấm và lỗi sai từng câu</summary>${aiPartsHtml(p, b)}</details>` : ''}
       <div class="pd-review-manual"><label class="fld"><span>Viết nhận xét</span><textarea id="cm-text" class="inp" rows="3" maxlength="2000" placeholder="Viết nhận xét và gợi ý cách sửa cho học sinh…"></textarea></label><button type="button" class="btn btn-block" data-pd="cadd">Gửi nhận xét</button></div>
       ${cms.length ? `<details class="pd-review-history pd-comment-history"><summary>Nhận xét đã gửi (${cms.length})</summary>${cmtList}</details>` : ''}
-      ${!S.grading.has(p.id) ? `<div class="pd-score-manual"><label class="fld"><span>Điểm / ${max}</span><input id="td-score" type="number" inputmode="decimal" step="0.25" min="0" max="${max}" value="${esc(isNum(p.teacher?.score) ? p.teacher.score : '')}" placeholder="Nhập điểm"></label><button type="button" class="btn btn-ghost" data-pd="save-score">Lưu điểm</button></div>
+      ${!p.teacher?.assist?.a && !p.teacher?.approvedAt && gradeState(p)!=='running' ? `<div class="pd-score-manual"><label class="fld"><span>Điểm / ${max}</span><input id="td-score" type="number" inputmode="decimal" step="0.25" min="0" max="${max}" value="${esc(isNum(p.teacher?.score) ? p.teacher.score : '')}" placeholder="Nhập điểm"></label><button type="button" class="btn btn-ghost" data-pd="save-score">Lưu điểm</button></div>
       <p class="form-err" id="td-err" role="alert"></p>
       <details class="pd-review-history pd-review-extra"><summary>${ic('clipck','ic-sm')} Chốt điểm kèm nhận xét riêng</summary><div class="pd-review-extra-body">
         <label class="fld"><span>Nhận xét chốt của giáo viên</span><textarea id="td-note" rows="4" placeholder="Nhập nhận xét cuối cùng của thầy cô…">${esc(p.teacher?.note ?? (p.ai ? aiComment(p.ai) : ''))}</textarea></label>
         ${p.ai ? `<button type="button" class="btn btn-sm btn-ai" data-pd="ai-note">✨ Lấy lại nhận xét của AI</button>` : ''}
         <button type="button" class="btn btn-navy btn-block" data-pd="approve">${ic('check')} Duyệt điểm và nhận xét</button></div></details>
-      <button type="button" class="btn btn-danger btn-block pd-review-delete" data-pd="delete">${ic('trash','ic-sm')} Xóa bài này</button>` : ''}
+      ` : ''}
+      <button type="button" class="btn btn-danger btn-block pd-review-delete" data-pd="delete">${ic('trash','ic-sm')} Xóa bài này</button>
       </section>`
     : '';
-  const ai = p.ai;
+  const ai = gv && p.teacher?.assist?.a ? null : p.ai;
   const grading = S.grading.has(p.id);
   const fs = finalScore(p);
   let main = '';
@@ -8037,7 +8063,7 @@ function drawSide() {
   } else if (!gv && fs != null) {
     main = `<section class="blk"><div class="grade"><div class="stampbig">${fmt(fs)}<small>/${max}</small></div><div><p class="lbl">Điểm giáo viên đã duyệt</p><p class="note-t">Xem nhận xét của giáo viên ngay bên dưới.</p></div></div></section>`;
   } else {
-    main = `<div class="empty">${ic('spark')}<h3>Bài chưa được chấm</h3><p>${gv ? (aiOn() ? 'Bấm Chấm bằng AI để AI đọc bài, cho điểm và chỉ lỗi sai.' : 'Quản trị hệ thống chưa bật AI chấm bài. Thầy cô có thể chấm tay ở bên dưới.') : 'Thầy cô sẽ chấm sớm. Em quay lại sau nhé.'}</p></div>`;
+    main = `<div class="empty">${ic('spark')}<h3>Bài chưa được chấm</h3><p>${gv ? (aiOn() ? 'Bấm Chấm bằng AI để tạo bản nháp. Thầy cô kiểm tra trước khi duyệt.' : 'Quản trị hệ thống chưa bật AI chấm bài. Thầy cô có thể chấm tay ở bên dưới.') : 'Thầy cô sẽ chấm sớm. Em quay lại sau nhé.'}</p></div>`;
   }
   if (!gv && !ai && fs == null) {
     main = p.by === 'gv'
@@ -8046,7 +8072,6 @@ function drawSide() {
       ? `<section class="blk"><h4>Nhận xét của thầy cô</h4><p class="note-t">${esc(p.teacher?.note || 'Thầy cô đã duyệt bài này.')}</p><p class="meta">Em chỉ xem được điểm của bài do mình nộp.</p></section>`
       : `<section class="blk"><h4>${p.graded ? 'Đang chờ thầy cô duyệt' : 'Đã lưu bài nộp'}</h4><p class="meta">Em có thể đóng trang và quay lại bằng trình duyệt này. Điểm và nhận xét sẽ hiện khi thầy cô duyệt.</p>${p.teacher?.approvedAt && p.teacher?.note ? `<p class="note-t">${esc(p.teacher.note)}</p>` : ''}</section>`;
   }
-  const canGrade = gv && aiOn() && !grading && !isTeacherAnnouncement(p);
   el.innerHTML = `
     <div class="pd-who"><div><h3>${esc(p.studentName)}</h3><p class="meta">${timeAgo(p.createdAt)} · ${p.by === 'hs' ? 'Học sinh tự nộp' : 'Giáo viên đăng'}${p.aiAt ? ' · AI chấm ' + timeAgo(p.aiAt) : ''}</p></div><div class="row-gap" style="align-items:center">${gv ? `<button class="preact${(tmeta(p).likes || []).includes(S.meId) ? ' on' : ''}" data-pd="like" aria-label="Thích bài">${ic((tmeta(p).likes || []).includes(S.meId) ? 'heart-f' : 'heart', 'ic-sm')}${(tmeta(p).likes || []).length || ''}</button>` : ''}${chip(p)}</div></div>
     ${detail.err ? `<p class="warnline">${esc(detail.err)}</p>` : ''}
@@ -8059,7 +8084,7 @@ function drawSide() {
     ${!gv && detail.studentMessage ? `<p class="as-ok" role="status">${esc(detail.studentMessage)}</p>` : ''}
     ${cmtHtml}
     ${gv ? teacherSimilarReviewHtml(p) : ''}
-    <div class="row-between">${canGrade ? `<button class="btn ${ai ? 'btn-ghost' : 'btn-brand'}" data-pd="grade">${ic('spark')}${ai ? 'Chấm lại bằng AI' : 'Chấm bằng AI'}</button>` : '<span></span>'}<button class="btn btn-ghost" data-pd="close">Đóng</button></div>`;
+    <div class="row-between"><span></span><button class="btn btn-ghost" data-pd="close">Đóng</button></div>`;
   if (dirty) { if (keepNote != null && $('#td-note', el)) $('#td-note', el).value = keepNote; if (keepScore != null && $('#td-score', el)) $('#td-score', el).value = keepScore; }
   if (keepCm && $('#cm-text', el)) $('#cm-text', el).value = keepCm;
   const slot = $('#pd-assist-slot', el);
@@ -8127,7 +8152,6 @@ async function detailAct(a, src) {
   if (a === 'ai-ex-note') { const box = $('#cm-text', detail.m.el); if (box && p.ai) { const t = 'Bài tập luyện thêm cho em:\n' + airExercises(p.ai).map((x, i) => (i + 1) + ') ' + x.de).join('\n'); box.value = box.value.trim() ? box.value.trim() + '\n\n' + t : t; box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.focus({ preventScroll: true }); } return; }
   if (a === 'stop') { ctlOf.get(id)?.abort(); return; }
   if (isTeacherAnnouncement(p) && ['grade','save-score','approve','cadd','ai-use-score','ai-ex-note'].includes(a)) return;
-  if (a === 'grade') return runGrade(id);
   if (a === 'like') { const likes = tmeta(p).likes || []; await patchTeacher(p, { likes: likes.includes(S.meId) ? likes.filter((x) => x !== S.meId) : [...likes, S.meId] }); return; }
   if (a === 'cadd') {
     const t = $('#cm-text', detail.m.el); const text = (t?.value || '').trim();
@@ -8209,7 +8233,7 @@ function reviewJobKind(p, retry = false) {
   if (!job || !(job.status === 'pending' || (retry && job.status === 'failed') ||
     (job.status === 'running' && job.until <= Date.now()))) return '';
   if (job.v2 && !v2) return '';
-  if (job.kind === 'analysis' && !v2 && b.autoGrade !== false && !p.teacher?.approvedAt &&
+  if (job.kind === 'analysis' && !v2 && !p.ai && !p.aiAt && b.autoGrade !== false && !p.teacher?.approvedAt &&
       p.teacher?.score == null && !a && (p.images?.length || p.text?.trim())) return 'analysis';
   if (job.kind === 'practice' && p.teacher?.approvedAt && a?.review?.status === 'approved' && !a.practice) return 'practice';
   return '';
@@ -8231,9 +8255,17 @@ window.addEventListener('online', wakeAgentReview);
 
 async function runAgentReview(id, retry = false) {
   const p = getPost(id);
-  if (!p || !reviewJobKind(p, retry)) return false;
+  const kind = p && reviewJobKind(p, retry);
+  if (!kind) return false;
+  if (kind === 'analysis') {
+    if (reviewWorkerBusy || S.grading.has(id) || !CAP.reviewConfigured || CAP.aiReady) return false;
+    reviewWorkerBusy = true;
+    try { return await gradePost(id, undefined, 'automatic') === 'ready'; }
+    catch { reviewWorkerPausedUntil=Date.now()+60000; return false; }
+    finally { reviewWorkerBusy=false; wakeAgentReview(); }
+  }
   if (reviewWorkerBusy) {
-    if (retry) throw new Error('AgentReview đang xử lý một bài khác. Hãy thử lại sau.');
+    if (retry) throw new Error('AI đang xử lý một bài khác. Hãy thử lại sau.');
     return false;
   }
   reviewWorkerBusy = true;
@@ -8247,11 +8279,9 @@ async function runAgentReview(id, retry = false) {
     const post = rowToPost(job.post);
     const saved = asSaved(post);
     const { subject, grade, task } = saved.a?.ctx || {};
-    const payload = job.kind === 'practice'
-      ? { context: { subject, grade, task }, errors: saved.a.analysis.errors.filter((e) => e.decision === 'confirmed')
-        .map((e) => ({ id: e.id, skill: e.skill, evidence: e.evidence, cause: e.teacherCause, verification: e.verificationEvidence, remediation: e.remediation })) }
-      : { ...TuongAiAnswers.payload({ ...asDefaults(getBoard(post.boardId)), ...saved.ctx }), include_media: saved.media !== false };
-    const result = await assistGoogle(job.kind === 'analysis' ? 'analyze' : 'practice', payload, post, undefined, true);
+    const payload = { context: { subject, grade, task }, errors: saved.a.analysis.errors.filter((e) => e.decision === 'confirmed')
+        .map((e) => ({ id: e.id, skill: e.skill, evidence: e.evidence, cause: e.teacherCause, verification: e.verificationEvidence, remediation: e.remediation })) };
+    const result = await assistGoogle('practice', payload, post, undefined, true);
     const expected = getPost(id)?.teacher;
     const savedResult = await request('complete', { lease: job.lease, result: result[job.kind], model: result.model });
     adoptTeacherPatch(id, expected, savedResult.teacher);
@@ -8299,7 +8329,7 @@ function asSimilarSheet(p, b, as) {
     ...x.exercises.map((e, i) => 'Bài ' + (i + 1) + ': ' + e.question + (e.hint ? '\nGợi ý: ' + e.hint : '') + '\nBài làm: ....................................................................................'),
     'Thầy cô sẽ nhận xét sau khi học sinh nộp bài.'].filter(Boolean).join('\n\n');
 }
-const detailKey = (p) => JSON.stringify([p.ai, p.teacher ? { ...p.teacher, assist: undefined } : null, p.text, p.images, p.attachments, p.graded, p.practice || [], p.practiceSubmissions || [], p.similarQuestions || [], S.grading.has(p.id), detail?.err || '']);
+const detailKey = (p) => JSON.stringify([p.ai, p.teacher ? { ...p.teacher, assist: undefined } : null, p.text, p.images, p.attachments, p.graded, p.practice || [], p.practiceSubmissions || [], p.similarQuestions || [], S.grading.has(p.id), detail?.err || '', p.teacher?.assist?.a?.id, p.teacher?.assist?.agentReview?.status]);
 
 async function answerImage(blob) {
   const compressed = await shrink(blob, 1600, .8);
@@ -8374,7 +8404,7 @@ async function asAddAnswers(as, incoming) {
 function assistMount(p) {
   const b = getBoard(p.boardId);
   const saved = asSaved(p);
-  const step = saved?.agentReview?.kind === 'practice' ? 2 : (saved?.agentReview && saved.a?.review?.status === 'draft' ? 1 : 0);
+  const step = saved?.a ? 1 : 0;
   const as = {
     id: p.id, el: document.createElement('section'), step,
     ctx: { ...asDefaults(b), ...(saved?.ctx || {}) }, media: saved?.media !== false, draft: '',
@@ -8442,7 +8472,7 @@ function asSync(as, p) {
   asAdopt(as, saved);
 }
 function asAdopt(as, saved) {
-  if (!as.a && saved?.agentReview && saved.a?.review?.status === 'draft') as.step = 1;
+  if (saved?.a && as.a?.id !== saved.a.id) as.step = 1;
   as.base = canon(saved); as.a = asLocal(saved?.a || null); as.dirty = false; as.contextDirty = false; as.ext = false;
   as.similar = { ...asSimilarDefaults(), ...clone(saved?.similar || {}) }; as.similarDirty = false;
   as.ctx = { ...asDefaults(getBoard(getPost(as.id).boardId)), ...(saved?.ctx || {}) };
@@ -8547,30 +8577,28 @@ async function asAct(as, a, t) {
       as.msg = 'Đã đưa gợi ý vào ô Viết nhận xét bên dưới. Kiểm tra, chỉnh sửa rồi bấm Gửi nhận xét.';
       asRender(as); return;
     }
-    case 'analyze': return run('analyze', async () => {
-      const r = await asCall(as, 'analyze', { ...(await asWork(p, b, as.media)), context: as.ctx, include_media: as.media });
-      const an = r.analysis;
-      const next = { id: uid('a'), at: now(), model: r.model, ctx: assistCtxOf(TuongAiAnswers.payload(as.ctx).context),
-        analysis: { ...an, errors: an.errors.map((e) => ({ ...e, decision: 'pending', teacherCause: '', verificationEvidence: '' })) },
-        review: { status: 'draft', feedback: an.feedback || '', score: null, by: '', byName: '', at: 0 }, practice: null };
-      as.a = asLocal(next); as.dirty = false; as.step = 1;
-      if (!await asPersist(as, { a: next })) throw new Error('Chưa lưu được bản nháp. Hãy thử lại.');
-      as.msg = 'AI đã phân tích xong. Thầy cô kiểm chứng từng lỗi rồi duyệt nhận xét.';
-    });
+    case 'analyze':
+    case 'regrade': {
+      if (as.dirty || as.similarDirty || as.ext || detail?.dirty) {
+        as.err = 'Hãy lưu các chỉnh sửa trước khi chấm.'; asRender(as); return;
+      }
+      const baseline = as.base;
+      if (a === 'regrade' && !await confirmBox('Chấm lại bằng AI?', 'Tạo bản nháp mới và lưu bản cũ vào lịch sử. Thao tác này không công bố điểm.', 'Chấm lại', false)) return;
+      return run('analyze', async () => {
+        if (as.base !== baseline || canon(asSaved(getPost(p.id))) !== baseline) throw new Error('Bài vừa thay đổi. Hãy xem bản mới trước khi chấm.');
+        if (as.contextDirty && !await asPersist(as, {})) throw new Error('Chưa lưu được đề và đáp án.');
+        const result = await gradePost(p.id, undefined, a === 'regrade' ? 'regrade' : 'manual');
+        const current = asSaved(getPost(p.id));
+        asAdopt(as,current);
+        if (current?.a) as.step=1;
+        as.msg = result === 'ready' ? 'Đã có bản nháp. Thầy cô kiểm tra trước khi duyệt.'
+          : result === 'queued' || result === 'running' ? 'Yêu cầu đã gửi. Bản nháp sẽ tự cập nhật.'
+          : 'Không tạo lượt chấm mới. Hãy kiểm tra trạng thái bài.';
+      });
+    }
     case 'save-a': return run('save', async () => {
       if (!await asPersist(as, { a: asNorm(as.a) })) throw new Error('Chưa lưu được bản nháp. Hãy thử lại.');
       as.dirty = false; as.msg = 'Đã lưu bản nháp vào hồ sơ riêng của bài làm.';
-    });
-    case 'agent-retry': return run('analyze', async () => {
-      if (as.dirty || as.contextDirty || as.similarDirty) throw new Error('Hãy lưu các thay đổi trước khi chạy AgentReview.');
-      if (b.assignment?.agentReviewV2 === true && b.autoGrade !== false) {
-        const result = await api('agent_review', { operation: 'run_analysis', post_id: p.id });
-        as.msg = result.started ? 'Máy chủ đã nhận yêu cầu chấm nháp. Bản nháp sẽ tự cập nhật tại đây.'
-          : 'Bài đã được xử lý hoặc đang có một lượt chạy.';
-        return;
-      }
-      await runAgentReview(p.id, true);
-      asAdopt(as, asSaved(getPost(p.id)));
     });
     case 'use-suggested-score': {
       const score = asSuggestedScore(as.a?.analysis, p, max);
@@ -8588,11 +8616,11 @@ async function asAct(as, a, t) {
       const fb = String(x.review.feedback || '').trim();
       if (!fb) throw new Error('Hãy viết nhận xét trước khi duyệt.');
       const raw = String(x.review.score ?? '').trim().replace(',', '.');
-      const v2 = p.by === 'hs' && (asSaved(p)?.agentReview?.v2 || b.assignment?.agentReviewV2 === true);
+      const v2 = !!x.analysis?.maxScore || asSaved(p)?.agentReview?.v2 || b.assignment?.agentReviewV2 === true;
       let sc = raw === '' ? (v2 ? p.teacher?.score : finalScore(p)) : Number(raw);
       if (sc == null) throw new Error('Bài chưa có điểm. Hãy nhập điểm do thầy cô quyết định.');
       if (!(sc >= 0 && sc <= max)) throw new Error('Điểm cần từ 0 đến ' + max + '.');
-      if (asSaved(p)?.agentReview) {
+      if (asSaved(p)?.agentReview && !b.demo && (p.by==='hs' || CAP.unifiedReview)) {
         if (canon(asSaved(p)) !== as.base) throw new Error('Bản nháp vừa thay đổi. Hãy tải bản đã lưu rồi thử lại.');
         if (x.id !== asSaved(p)?.a?.id && !await asPersist(as, { a: asNorm(x) }))
           throw new Error('Chưa lưu được bản nháp để duyệt.');
@@ -8608,7 +8636,7 @@ async function asAct(as, a, t) {
         const queued = r.teacher.assist.agentReview.kind === 'practice';
         if (queued) { as.step = 2; wakeAgentReview(); }
         as.msg = 'Đã công bố điểm và nhận xét trong kết quả của học sinh.' +
-          (queued ? ' AgentReview đang chờ soạn luyện tập theo lỗi đã xác minh.' : '');
+          (queued ? ' AI đang chờ soạn luyện tập theo lỗi đã xác minh.' : '');
         return;
       }
       sc = Math.round(sc * 4) / 4;
@@ -8616,7 +8644,7 @@ async function asAct(as, a, t) {
       const next = { ...asNorm(x), review: { status: 'approved', feedback: fb, score: sc, by: S.meId, byName: ME()?.name || 'Giáo viên', at } };
       as.a = asLocal(next); as.dirty = false;
       if (detail) detail.dirty = false;
-      if (!await asPersist(as, { a: next }, { score: sc, note: fb, approvedAt: at, by: S.meId }))
+      if (!await asPersist(as, { a: next }, { score: sc, note: fb, approvedAt: at, by: S.meId, notePrivate:true }))
         throw new Error('Chưa lưu được nhận xét đã duyệt.');
       as.msg = 'Đã duyệt nhận xét và lưu điểm ' + fmt(sc) + '/' + max + '. Học sinh thấy nhận xét này khi mở bài.';
     });
@@ -8705,7 +8733,7 @@ async function asAct(as, a, t) {
     case 'assign': return run('save', async () => {
       const pr = as.a?.practice; if (!pr?.exercises.length) throw new Error('Bài luyện tập đang trống.');
       for (const e of pr.exercises) if (![e.question, e.hint, e.expectedAnswer, e.successCriteria].every((v) => String(v || '').trim())) throw new Error('Mỗi bài cần đủ đề, gợi ý, đáp án mẫu và tiêu chí.');
-      if (asSaved(p)?.agentReview) {
+      if (asSaved(p)?.agentReview && !b.demo && (p.by==='hs' || CAP.unifiedReview)) {
         if (as.dirty) throw new Error('Lưu bản nháp trước khi duyệt giao luyện tập.');
         const cur = getPost(p.id);
         const response = await api('agent_review', {
@@ -8878,25 +8906,18 @@ function asHtml(as) {
   const saved = asSaved(p) || {};
   const msgs = saved.chat?.messages || [];
   const x = as.a; const approved = x?.review.status === 'approved';
-  const busy = !!as.busy; const lock = busy || as.ext; const off = lock || !aiOn();
+  const busy = !!as.busy; const lock = busy || as.ext || gradeState(p)==='running'; const off = lock || !aiOn();
   const dis = (c) => (c ? 'disabled' : '');
   const job = saved.agentReview;
   const v2Enabled = p.by === 'hs' && b.assignment?.agentReviewV2 === true && b.autoGrade !== false && !b.archived && !b.trashed;
-  const v2Draft = v2Enabled || job?.v2 === true;
+  const v2Draft = !!x?.analysis?.maxScore || v2Enabled || job?.v2 === true;
   const practiceJob = job?.kind === 'practice';
-  const agentLabel = practiceJob ? 'soạn luyện tập' : 'phân tích bài';
-  const agentStatus = job && (practiceJob ? !x?.practice : !x)
-    ? (v2Enabled && !practiceJob
-      ? { pending: 'Máy chủ sẽ tự chấm nháp và viết nhận xét.', running: 'Máy chủ đang đọc bài, chấm nháp và tìm lỗi…',
-        failed: 'Máy chủ chưa tạo được bản nháp. Thầy cô có thể thử lại.' }[job.status]
-      : !practiceJob && !(p.images?.length || p.text?.trim())
-      ? 'Bài chỉ có tệp đính kèm. Thầy cô xem tệp và bổ sung nội dung ở bước 1 để AI phân tích.'
-      : { pending: 'Đang chờ ' + agentLabel + '.', running: 'Đang ' + agentLabel + '…',
-        failed: 'Chưa ' + agentLabel + ' được. Thầy cô có thể thử lại.' }[job.status])
-    : '';
-  const retryAvailable = v2Enabled && !practiceJob ? ['pending', 'failed'].includes(job?.status) : reviewJobKind(p, true);
-  const agentNotice = agentStatus ? `<div class="as-warn" role="status"><strong>AgentReview</strong> · ${esc(agentStatus)}
-    ${retryAvailable ? `<button type="button" class="btn btn-sm as-btn" data-as="${practiceJob ? 'gen-prac' : 'agent-retry'}" ${dis(lock)}>${job.status === 'failed' ? 'Thử lại' : 'Chạy ngay'}</button>` : ''}</div>` : '';
+  const agentStatus = practiceJob && !x?.practice ? { pending: 'Đang chờ soạn luyện tập.', running: 'Đang soạn luyện tập…', failed: 'Chưa soạn được bài luyện tập.' }[job.status] : '';
+  const state = gradeState(p);
+  const gradeButton = state === 'running' ? '<p class="as-busy" role="status">AI đang chấm…</p>'
+    : canQueue(p,b) ? `<button type="button" class="btn as-primary as-block" data-as="analyze" ${dis(off)}>${ic('sparkles')}${state==='failed'?'Thử lại':job?.status==='pending' && v2Enabled?'Chấm ngay':'Chấm bằng AI'}</button>`
+    : state==='ready' && !b.archived && !b.trashed ? `<details class="as-sub"><summary>Tùy chọn chấm</summary><button type="button" class="btn as-btn" data-as="regrade" ${dis(off)}>Chấm lại bằng AI</button></details>` : '';
+  const agentNotice = practiceJob && agentStatus ? `<div class="as-warn" role="status">${esc(agentStatus)} ${reviewJobKind(p,true) ? `<button type="button" class="btn btn-sm as-btn" data-as="gen-prac" ${dis(lock)}>Thử lại</button>` : ''}</div>` : '';
   const fs = finalScore(p);
   const when = (t) => (t ? new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
   const busyLine = { answers: 'Đang đọc tệp đáp án…', analyze: 'AI đang đọc bài và phân tích…', practice: 'AI đang soạn bài luyện tập…', similar: 'AI đang tạo bộ bài tương tự…', ping: 'Đang kiểm tra kết nối AI…', save: 'Đang lưu…' }[as.busy];
@@ -8921,14 +8942,13 @@ function asHtml(as) {
       <label class="as-chk"><input type="checkbox" data-asf="media" ${as.media ? 'checked' : ''} ${dis(lock)}>Gửi kèm ảnh bài làm</label>
       <p class="as-help">AI đọc riêng bài làm của học sinh và các tệp đáp án thầy cô đã thêm ở trên. Phần bổ sung bên dưới dành cho nội dung bài làm học sinh cần gõ lại. Kiểm tra phần đáp án đã đọc trước khi gửi cho AI.</p>
     </div></details>
-    <button type="button" class="btn as-primary as-block" data-as="analyze" ${dis(off)}>${ic('sparkles')}${x ? 'Đánh giá lại bài làm tại đây' : 'AI đánh giá bài làm tại đây'}</button>
-    ${x ? '<p class="as-help">Đánh giá lại tạo bản nháp mới. Bản đã duyệt trước được giữ trong lịch sử khi bản mới được lưu.</p>' : ''}`;
+      ${x ? '<p class="as-help">Mở mục Giáo viên duyệt để kiểm tra kết quả.</p>' : ''}`;
   } else if (as.step === 1) {
-    if (!x) body = '<p class="as-empty">Bản nháp sẽ hiện ở đây. Thầy cô cũng có thể yêu cầu AI đánh giá ở bước 1.</p>';
+    if (!x) body = '<p class="as-empty">Bản nháp sẽ hiện ở đây sau khi chấm.</p>';
     else {
       const an = x.analysis; const ed = dis(lock || approved);
       const suggested = v2Draft ? asSuggestedScore(an, p, max) : null;
-      body = `<div class="as-card"><p class="as-eyebrow">Gemini · ${esc(x.model || '')} · ${when(x.at)}</p><h4>Nhận định từ bài làm</h4><p>${esc(an.summary)}</p>${an.strengths?.length ? `<strong>Điểm làm tốt</strong><ul>${an.strengths.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>` : ''}${an.limitations?.length ? `<div class="as-warn"><strong>Phần AI chưa đủ căn cứ</strong><ul>${an.limitations.map((v) => `<li>${esc(v)}</li>`).join('')}</ul></div>` : ''}</div>
+      body = `<div class="as-card"><p class="as-eyebrow">AI · ${esc(x.model || '')} · ${when(x.at)}</p><h4>Nhận định từ bài làm</h4><p>${esc(an.summary)}</p>${an.strengths?.length ? `<strong>Điểm làm tốt</strong><ul>${an.strengths.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>` : ''}${an.limitations?.length ? `<div class="as-warn"><strong>Phần AI chưa đủ căn cứ</strong><ul>${an.limitations.map((v) => `<li>${esc(v)}</li>`).join('')}</ul></div>` : ''}</div>
         <p class="as-help">Thầy cô hỏi học sinh hoặc đối chiếu bài làm để xác minh giả thuyết. Xác nhận lỗi cần nguyên nhân do thầy cô kết luận và căn cứ cụ thể.</p>
         ${!an.errors.length ? '<p>AI chưa chỉ ra lỗi có căn cứ. Thầy cô vẫn cần kiểm tra bài và nhận xét trước khi duyệt.</p>' : ''}
         ${an.errors.map((e, i) => `<article class="as-card"><div class="as-head"><h4>${i + 1}. ${esc(e.title)}</h4><span class="as-chip">${esc(e.skill)}</span></div>
@@ -8983,11 +9003,15 @@ function asHtml(as) {
         ${rows.length ? `<div class="as-tbl"><table><thead><tr><th>Kỹ năng</th><th>Lượt</th><th>Kết quả mới nhất</th><th>Cập nhật</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.skill)}</td><td>${r.attempts}</td><td><span class="as-chip is-${r.verdict}">${r.verdict === 'unassessed' ? 'Chưa đánh giá' : AS_VERDICT[r.verdict]}</span></td><td>${r.updated ? new Date(r.updated).toLocaleDateString('vi-VN') : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="as-empty">Chưa có dữ liệu đã duyệt. Phân tích bài làm, xác nhận lỗi, giao luyện tập và ghi kết quả để bắt đầu theo dõi.</p>'}
         <p class="as-help">“Đã khắc phục” cần lượt đánh giá mới nhất của mọi bài luyện tập cho kỹ năng đó đều đạt.</p></section>
       ${hist.length ? `<details class="as-sub" open><summary>Lịch sử bài luyện tập này (${hist.length} lượt)</summary><div class="as-hist">${[...hist].reverse().map((h) => `<article><strong>Bài ${pr.exercises.findIndex((e) => e.id === h.exerciseId) + 1} · ${AS_VERDICT[h.verdict]}</strong><small>${when(h.at)}</small><p>Bài làm: ${esc(h.response)}</p><p>Căn cứ: ${esc(h.evidence)}</p></article>`).join('')}</div></details>` : ''}
-      ${saved.history?.length ? `<details class="as-sub"><summary>Lịch sử nhận xét đã duyệt (${saved.history.length} phiên bản)</summary><div class="as-hist">${[...saved.history].reverse().map((h) => `<article><strong>${esc(h.review?.byName || '')} · ${when(h.review?.at)}</strong><p>${esc(h.review?.feedback || '')}</p><small>${h.practice?.attempts?.length || 0} lượt luyện tập đã kiểm tra</small></article>`).join('')}</div></details>` : ''}`;
+      ${saved.history?.length ? `<details class="as-sub"><summary>Lịch sử chấm và nhận xét (${saved.history.length} phiên bản)</summary><div class="as-hist">${[...saved.history].reverse().map((h) => `<article><strong>${esc(h.review?.byName || '')} · ${when(h.review?.at)}</strong><p>${esc(h.review?.feedback || '')}</p><small>${h.practice?.attempts?.length || 0} lượt luyện tập đã kiểm tra</small></article>`).join('')}</div></details>` : ''}`;
   }
   if (as.step === 2) body += asSubmissionsHtml(as);
-  return `<div class="as-head"><span class="as-icon">${ic('sparkles')}</span><div><h3>${job ? 'AgentReview · Trợ lý AI cho bài làm' : 'Trợ lý AI cho bài làm'}</h3><p>Phát hiện lỗi · Kiểm chứng nguyên nhân · Luyện tập · Tiến bộ</p></div><span class="as-chip${approved ? ' is-resolved' : ''}">${approved ? 'Giáo viên đã duyệt' : 'Giáo viên quyết định'}</span></div>
+  return `<div class="as-head"><span class="as-icon">${ic('sparkles')}</span><div><h3>Chấm và duyệt bài</h3><p>Phát hiện lỗi · Kiểm chứng nguyên nhân · Luyện tập · Tiến bộ</p></div><span class="as-chip${approved ? ' is-resolved' : ''}">${approved ? 'Giáo viên đã duyệt' : 'Giáo viên quyết định'}</span></div>
     ${agentNotice}
+    ${gradeButton}
+    ${!practiceJob && state!=='approved' && state!=='running' && (v2Enabled || CAP.unifiedReview) && CAP.aiReady ? '<p class="as-help">Bài này được chấm nháp trên máy chủ. Lựa chọn bên dưới dành cho trò chuyện.</p>' : ''}
+    ${state==='ready' && x && as.step!==1 ? '<button type="button" class="btn as-primary as-block" data-as="step" data-i="1">Xem và duyệt bản nháp</button>' : ''}
+    ${state==='approved' ? '<p class="as-ok">Đã duyệt. AI không tự thay đổi kết quả.</p>' : ''}
     <div class="as-prov"><label class="as-lbl">Chọn AI cho bài làm<select data-asf="prov" ${dis(busy)}><option value="google" ${aiProv() === 'google' ? 'selected' : ''}>Gemini · Google</option>${CAP.aiReady ? `<option value="server" ${aiProv() === 'server' ? 'selected' : ''}>Gemini · khóa chung của hệ thống</option>` : ''}${KEY_PROVS.filter(hasKey).map((k) => `<option value="${k}" ${aiProv() === k ? 'selected' : ''}>${PROV_LABEL[k]} · ${esc(provModel(k))}</option>`).join('')}</select></label>
       <button type="button" class="btn btn-sm as-btn" data-act="ai-connect">${ic('spark', 'ic-sm')}Kết nối ChatGPT, Claude, Gemini</button>
       <p class="as-help">${aiProv() === 'google' ? 'Kết nối giống Hệ sinh thái 4.0: trình duyệt của thầy cô gọi Gemini qua Google Firebase, được Firebase App Check xác minh trang, không cần dán khóa API.' : aiProv() === 'server' ? 'AI chạy trên máy chủ Tường AI bằng khóa chung do Quản trị hệ thống cài đặt.' : 'Dùng tài khoản ' + PROV_INFO[aiProv()].short + ' của riêng thầy cô (mô hình ' + esc(provModel()) + '). Trình duyệt gửi thẳng tới ' + PROV_INFO[aiProv()].short + '.'}</p>
@@ -9497,9 +9521,9 @@ function openAgentReviewDashboard() {
   if (!isGV() || S.guest) return toast('Chỉ giáo viên đã đăng nhập được mở hàng chờ.');
   let timer;
   const m = openModal({
-    title: 'Trung tâm AgentReview V2', wide: true,
+    title: 'Hàng chờ chấm AI', wide: true,
     onClose: () => clearInterval(timer),
-    body: '<div class="modal-b"><p class="meta">AI tự đề xuất điểm, nhận xét và nguyên nhân sai ở các bảng đã bật AgentReview V2. Giáo viên kiểm tra và duyệt để gửi kết quả cho học sinh.</p>' +
+    body: '<div class="modal-b"><p class="meta">AI tự đề xuất điểm, nhận xét và nguyên nhân sai ở các bảng đã bật chấm tự động. Giáo viên kiểm tra và duyệt để gửi kết quả cho học sinh.</p>' +
       '<div class="as-row"><button class="btn btn-brand" id="arv2-refresh">Làm mới trạng thái</button>' +
       '<button class="btn btn-ghost" id="arv2-start" disabled>Chạy hàng chờ ngay</button>' +
       '<button class="btn btn-ghost" id="arv2-retry" disabled>Chạy lại bài lỗi</button></div>' +
@@ -9547,10 +9571,10 @@ function openAgentReviewDashboard() {
           esc(item.id) + '">' + (!item.published && item.reviewStatus === 'draft' ? 'Duyệt bản nháp' : 'Mở bài') + '</button></td></tr>';
       }).join('');
       out.innerHTML = '<div class="as-row" style="flex-wrap:wrap;margin:12px 0">' + counters +
-        '</div><p class="meta">Tổng ' + items.length + ' bài có AgentReview V2 trong 100 bài gần nhất của các bảng đã bật.</p>' +
+        '</div><p class="meta">Tổng ' + items.length + ' bài trong hàng chờ và lịch sử của 100 bài gần nhất của các bảng đã bật.</p>' +
         (rows ? '<div style="overflow-x:auto"><table><thead><tr><th>Học sinh / Bảng</th><th>Trạng thái</th><th>Duyệt / Luyện tập</th><th>Nhật ký</th><th></th></tr></thead><tbody>' +
           rows + '</tbody></table></div>' :
-          '<p class="as-empty">Chưa có bài thuộc bảng đã bật AgentReview V2. Hãy bật trong Cài đặt bảng và nộp một bài thử.</p>');
+          '<p class="as-empty">Chưa có bài thuộc bảng đã bật chấm tự động. Hãy bật trong Cài đặt bảng và nộp một bài thử.</p>');
       $$('[data-open-agent-post]', out).forEach((btn) => btn.onclick = () => {
         const id = btn.dataset.openAgentPost;
         if (!getPost(id)) { toast('Bài chưa có trong bộ nhớ. Hãy tải lại trang rồi thử lại.'); return; }
@@ -9561,12 +9585,12 @@ function openAgentReviewDashboard() {
       retry.disabled = !data.aiReady || !number('failed');
       message.textContent = !data.aiReady ?
         'Máy chủ chưa có khóa Gemini chung để tự chấm nháp.' :
-        !items.length ? 'Chưa có bài AgentReview V2 trong các bảng đã bật của tài khoản này.' :
+        !items.length ? 'Chưa có bài chấm tự động trong các bảng đã bật của tài khoản này.' :
         !waiting && number('failed') ? 'Có bài lỗi đã dừng. Bấm Chạy lại bài lỗi để đưa lại vào hàng chờ; bản nháp đã có được giữ nguyên.' :
         !waiting ? 'Hàng chờ tự cập nhật. Mở bản nháp để xem điểm và nhận xét đề xuất.' :
         'Máy chủ sẽ tự xử lý ' + waiting + ' bài đang chờ, kể cả khi giáo viên đóng trang.';
     } catch (e) {
-      message.textContent = 'Không tải được AgentReview: ' + aiMsg(e);
+      message.textContent = 'Không tải được hàng chờ: ' + aiMsg(e);
     } finally { pending = false; refresh.disabled = false; }
   }
   refresh.onclick = load;
@@ -9577,7 +9601,7 @@ function openAgentReviewDashboard() {
       await api('agent_review_queue', { operation: 'start' });
       message.textContent = 'Máy chủ đã nhận yêu cầu. Trạng thái sẽ tự cập nhật tại đây.';
     } catch (e) {
-      message.textContent = 'Không khởi động được AgentReview V2: ' + aiMsg(e);
+      message.textContent = 'Không khởi động được hàng chờ: ' + aiMsg(e);
     } finally { refresh.disabled = false; }
   };
   retry.onclick = async () => {
@@ -9620,7 +9644,7 @@ function meMenu(anchor) {
   const old = $('.pop'); if (old) { old.remove(); return; }
   const me = ME(); if (!me) return;
   const pop = document.createElement('div'); pop.className = 'pop'; pop.setAttribute('role', 'menu');
-  pop.innerHTML = `${!me.guest ? `<button role="menuitem" data-act="change-avatar">${ic('camera')}Đổi ảnh đại diện</button><button role="menuitem" data-act="change-pw">${ic('key')}Đổi mật khẩu</button>` : ''}${isGV() ? `<button role="menuitem" data-act="agent-queue">${ic('inbox')}Trung tâm AgentReview V2</button><button role="menuitem" data-act="school-manager">${ic('users')}SchoolManager · Quản lý trường</button><button role="menuitem" data-act="ai-connect">${ic('spark')}Kết nối AI chấm bài</button>` : ''}${isAdmin() ? `<button role="menuitem" data-act="tab" data-tab="members">${ic('users')}Thành viên</button><button role="menuitem" data-act="ai-settings">${ic('gear')}Cài đặt hệ thống</button>` : ''}${isGV() && demoHidden() ? `<button role="menuitem" data-act="show-demo">${ic('book')}Hiện lại bảng mẫu</button>` : ''}<button role="menuitem" data-act="help">${ic('msg')}Hướng dẫn nhanh</button><button role="menuitem" data-act="logout">${ic('logout')}${me.guest ? 'Thoát lớp' : 'Đăng xuất'}</button>`;
+  pop.innerHTML = `${!me.guest ? `<button role="menuitem" data-act="change-avatar">${ic('camera')}Đổi ảnh đại diện</button><button role="menuitem" data-act="change-pw">${ic('key')}Đổi mật khẩu</button>` : ''}${isGV() ? `<button role="menuitem" data-act="agent-queue">${ic('inbox')}Hàng chờ chấm AI</button><button role="menuitem" data-act="school-manager">${ic('users')}SchoolManager · Quản lý trường</button><button role="menuitem" data-act="ai-connect">${ic('spark')}Kết nối AI chấm bài</button>` : ''}${isAdmin() ? `<button role="menuitem" data-act="tab" data-tab="members">${ic('users')}Thành viên</button><button role="menuitem" data-act="ai-settings">${ic('gear')}Cài đặt hệ thống</button>` : ''}${isGV() && demoHidden() ? `<button role="menuitem" data-act="show-demo">${ic('book')}Hiện lại bảng mẫu</button>` : ''}<button role="menuitem" data-act="help">${ic('msg')}Hướng dẫn nhanh</button><button role="menuitem" data-act="logout">${ic('logout')}${me.guest ? 'Thoát lớp' : 'Đăng xuất'}</button>`;
   if (anchor === 'top') { pop.style.cssText = 'position:fixed;z-index:70;top:calc(56px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));left:auto;bottom:auto;width:230px'; document.body.appendChild(pop); }
   else $('.me').appendChild(pop);
 }
