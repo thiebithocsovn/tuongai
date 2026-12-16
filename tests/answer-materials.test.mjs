@@ -15,6 +15,7 @@ const {DOMParser} = require('@xmldom/xmldom');
 const image = {mime:'image/png', data:'cmVm'};
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const section = (a, b) => { const start = html.indexOf(a), end = html.indexOf(b, start); assert.ok(start >= 0 && end > start); return html.slice(start, end); };
+const subjectRules = section('function multiSkill(', 'function gradePrompt(');
 const context = {subject:'Toán', grade:'8', task:'Giải phương trình', criteria:'Đúng phương pháp: 2 điểm', transcript:'',
   answerFiles:[{name:'Dap-an.docx', text:'Đáp án: x = 2. Mỗi bước 1 điểm.', images:[image]}]};
 
@@ -95,7 +96,7 @@ test('Client and server keep reference text separate from student work and agree
 
 test('AI analysis receives answer images even when student images are switched off, and never grades an answer-only submission', async () => {
   let sent;
-  const assist = vm.runInNewContext(section('const ASSIST_RULES =', 'async function gradePost(') + '\nassistGoogle', {
+  const assist = vm.runInNewContext(subjectRules + section('const ASSIST_RULES =', 'async function gradePost(') + '\nassistGoogle', {
     TuongAiAnswers:Answers, postImagesB64:async () => [{mime:'image/jpeg', data:'c3R1ZGVudA=='}], provModel:() => 'test-model',
     aiJson:async (prompt, images) => {sent = {prompt, images}; return {summary:'Bài làm có căn cứ', errors:[]};},
   });
@@ -109,14 +110,14 @@ test('AI analysis receives answer images even when student images are switched o
 test('The normal grading button and server grading prompt both use saved answer documents', async () => {
   const post = {text:'Em làm x = 3', teacher:{assist:{ctx:context}}};
   let sent;
-  const grade = vm.runInNewContext(section('async function gradeGoogle(', '/* ----- Trợ lý AI') + '\ngradeGoogle', {
+  const grade = vm.runInNewContext(subjectRules + section('async function gradeGoogle(', '/* ----- Trợ lý AI') + '\ngradeGoogle', {
     TuongAiAnswers:Answers, postImagesB64:async () => [], gradePrompt:() => 'CHẤM BÀI HỌC SINH',
     aiJson:async (prompt, images) => {sent = {prompt, images}; return {diem:1};}, cleanGrade:r => r,
   });
   await grade(post, {assignment:{maxScore:10}});
   assert.match(sent.prompt, /Đáp án: x = 2/); assert.equal(sent.images[0].data, image.data);
   const server = fs.readFileSync(new URL('../supabase/functions/tuongai/index.ts', import.meta.url), 'utf8');
-  const code = server.slice(server.indexOf('function buildPrompt('), server.indexOf('function cleanAI('));
+  const code = server.slice(server.indexOf('function multiSkill('), server.indexOf('function cleanAI('));
   const prompt = vm.runInNewContext(stripTypeScriptTypes(code) + '\nbuildPrompt', {answerReference, answerImageRules});
   const text = prompt({assignment:{maxScore:10}}, {...post, body:post.text}, 1);
   assert.match(text, /Đáp án: x = 2/); assert.match(text, /1 ảnh đầu.*1 ảnh cuối/);
