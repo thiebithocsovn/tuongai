@@ -254,33 +254,40 @@ test('failed jobs require a retry and an older lease cannot publish a draft', as
   assert.equal((await review(id, 'complete', { lease: current.lease, result: analysis })).status, 200);
 });
 
-test('the teacher browser worker uses the claimed snapshot and the Firebase provider', async () => {
-  const { submit, review, posts } = setup();
+test('the automatic browser worker uses the shared lease and Firebase when no server key exists', async () => {
+  const { submit, posts } = setup();
   const id = (await submit()).body.post.id;
-  const rowToPost = (row) => ({ ...row, boardId: row.board_id, text: row.body });
-  const local = new Map([[id, rowToPost(posts[0])]]);
+  const row = posts[0], post = { ...row, boardId: row.board_id, text: row.body, ownerAcc:row.owner };
+  let modelCalls = 0, snapshot = post.teacher;
+  const CAP = { reviewConfigured:true, aiReady:false, sb:{ rpc: async (name, args) => {
+    assert.equal(name, 'update_post_teacher_if_unchanged');
+    assert.deepEqual(asJson(args.p_expected_teacher), asJson(snapshot));
+    assert.equal(args.p_expected_work[0], row.body);
+    snapshot=args.p_teacher;
+    return {data:true};
+  } } };
+  const {S,gradePost} = gradingClient([post], null, {
+    CAP, clientProv:()=>true,schoolManagerFeatureAllowed:async()=>true,now:Date.now,uuid:()=>crypto.randomUUID(),
+    multiSkill:()=>({id:'legacy'}),asDefaults:()=>({}),uid:()=>crypto.randomUUID(),assistCtxOf:x=>x,
+    gradeGoogle:async (work,_b,_signal,forceFirebase)=>{
+      assert.equal(snapshot.assist.agentReview.status,'running');
+      assert.equal(work.text,'(a+b)² = a²+b²');
+      assert.equal(forceFirebase,true);
+      modelCalls++;
+      return {diem:6,diem_toi_da:10,nhan_xet:'Kiểm tra lại tích chéo.'};
+    }
+  });
+  S.meId=board.owner;
   const worker = html.slice(html.indexOf('function adoptTeacherPatch('), html.indexOf('const asLocal ='));
   const run = vm.runInNewContext(worker + '\nrunAgentReview', {
-    S: { posts: local, meId: board.owner }, isGV: () => true, getPost: (key) => local.get(key), getBoard: () => board,
-    canManage: () => true, renderSoon: () => {}, canon: JSON.stringify, asSaved: (p) => p?.teacher?.assist,
-    rowToPost, setInterval() {}, setTimeout() { return 1; }, document: { addEventListener() {} }, window: { addEventListener() {} },
-    TuongAiAnswers: { payload: (context) => ({ context }) }, asDefaults: () => ({}), STOP_CODES: new Set(),
-    api: async (action, { operation, post_id, ...input }) => {
-      assert.equal(action, 'agent_review');
-      const res = await review(post_id, operation, input);
-      if (res.status !== 200) throw res.body.error;
-      return res.body;
-    },
-    assistGoogle: async (kind, _payload, claimedPost, _signal, firebaseOnly) => {
-      assert.equal(kind, 'analyze');
-      assert.equal(claimedPost.text, '(a+b)² = a²+b²');
-      assert.equal(firebaseOnly, true);
-      return { analysis, model: 'fixture-model' };
-    },
+    S,CAP,gradePost,isGV:()=>true,getPost:key=>S.posts.get(key),getBoard:()=>board,canManage:()=>true,
+    asSaved:p=>p?.teacher?.assist,setInterval(){},setTimeout(){return 1;},document:{addEventListener(){}},window:{addEventListener(){}}
   });
-  assert.equal(await run(id), true);
-  assert.equal(local.get(id).teacher.assist.a.review.status, 'draft');
-  assert.equal(local.get(id).teacher.approvedAt, undefined);
+  assert.equal(await run(id),true);
+  assert.equal(await run(id),false);
+  assert.equal(modelCalls,1);
+  assert.equal(S.posts.get(id).teacher.assist.a.review.status,'draft');
+  assert.equal(S.posts.get(id).teacher.approvedAt,undefined);
 });
 
 test('V2 private audit remains bounded and never includes student work', () => {
@@ -339,7 +346,7 @@ test('V2 dashboard renders an empty queue and opens each listed submission', asy
 
   open();
   await new Promise(setImmediate);
-  assert.match(message.textContent, /^Chưa có bài AgentReview V2/);
+  assert.match(message.textContent, /^Chưa có bài chấm tự động/);
   assert.equal(start.disabled, true);
 
   items = [{ id: 'p1', status: 'pending' }, { id: 'p2', status: 'ready', reviewStatus: 'draft', suggestedScore: 0, maxScore: 10 }];
@@ -358,7 +365,7 @@ test('V2 opt-in boundary and teacher-scoped queue are present in backend', () =>
   assert.match(server, /case "agent_review_queue": return await handleAgentReviewQueue\(body, needActive\(me\)\)/);
   assert.match(server, /case "assign":/);
   assert.match(html, /id="bf-agent-v2"/);
-  assert.match(html, /Trung tâm AgentReview V2/);
+  assert.match(html, /Hàng chờ chấm AI/);
 });
 
 test('server queue overlaps three model requests and completes a bounded six-job batch', async()=>{
@@ -407,4 +414,177 @@ test('429 cooldown stops subsequent waves while retaining unclaimed pending work
   assert.ok(app.prompts.length<=3);
   assert.equal(app.posts.filter(post=>post.teacher.assist.agentReview.status==='pending').length,5);
   assert.ok(app.posts.every(post=>!post.teacher.approvedAt && !post.teacher.assist.a));
+});
+/* Unified grading in the real handlers. No network, credentials or real student data. */
+test('manual mode, single and batch share one lease, one draft and one private approval', async () => {
+  const { submit, call, review, posts, activeBoard, prompts } = setup({v2:true,serverAI:true});
+  activeBoard.auto_grade=false;
+  const id=(await submit()).body.post.id;
+  const request=(trigger='manual',expected='')=>call('grade_draft',{post_id:id,trigger,expected},board.owner);
+  assert.equal(prompts.length,0);
+  assert.equal((await call('grade_draft',{post_id:id},'teacher-2')).status,403);
+  const both=await Promise.all([request(),request('batch')]);
+  assert.ok(both.some(r=>r.body.state==='ready'), JSON.stringify(both));
+  assert.equal(prompts.length,1);
+  const first=posts[0].teacher.assist.a;
+  assert.equal(first.analysis.suggestedScore,0);
+  assert.equal(first.review.score,null);
+  assert.equal(posts[0].ai,undefined);
+  assert.equal((await request()).body.state,'ready');
+  assert.equal((await request('regrade','stale')).status,409);
+  assert.equal(prompts.length,1);
+  assert.equal((await request('regrade',first.id)).body.state,'ready');
+  const second=posts[0].teacher.assist.a;
+  assert.notEqual(second.id,first.id);
+  assert.equal(posts[0].teacher.assist.history[0].id,first.id);
+  assert.equal((await request('regrade',first.id)).status,409);
+  const decisions=second.analysis.errors.map(e=>({id:e.id,decision:'insufficient'}));
+  assert.equal((await review(id,'approve',{draft_id:second.id,score:8,feedback:'Đã kiểm tra',decisions})).status,200);
+  assert.equal((await request('regrade',second.id)).body.state,'approved');
+  assert.equal((await request('batch')).body.state,'approved');
+  assert.equal(posts[0].teacher.score,8);
+  assert.equal(prompts.length,2);
+  const other=(await call('student_feed',{code:board.code,token:'other-test-token-98765'})).body.posts[0];
+  assert.equal(other.teacher.note,undefined);
+  assert.equal(other.teacher.assist,undefined);
+});
+test('automatic, explicit and batch requests reuse the same result on both board generations',async()=>{
+  for (const v2 of [true,false]) {
+    const {call,submit,prompts,posts,tasks}=setup({v2,serverAI:true});
+    const id=(await submit()).body.post.id;
+    await Promise.all(tasks);
+    for(const trigger of ['manual','batch']){
+      const r=await call('grade_draft',{post_id:id,trigger},board.owner);
+      assert.equal(r.body.state,'ready',JSON.stringify(r.body));
+      assert.equal(r.body.teacher.assist.a.id,posts[0].teacher.assist.a.id);
+    }
+    assert.equal(prompts.length,1);
+    assert.equal(posts[0].teacher.approvedAt,undefined);
+    assert.equal((await call('grade',{post_id:id},board.owner)).status,409);
+  }
+});
+test('new grading cannot process announcements, archived boards, or published zero marks',async()=>{
+  const {call,submit,prompts,posts,activeBoard}=setup({serverAI:true});
+  activeBoard.auto_grade=false;
+  const post_id=(await submit()).body.post.id;
+  const run=()=>call('grade_draft',{post_id},board.owner);
+  activeBoard.archived=true;
+  assert.equal((await run()).status,403);
+  activeBoard.archived=false;
+  Object.assign(posts[0],{by:'gv',teacher:{postType:'announcement'}});
+  assert.equal((await run()).status,403);
+  posts[0].teacher={postType:'student_work',score:0,approvedAt:123};
+  assert.equal((await run()).body.state,'approved');
+  assert.equal(prompts.length,0);
+  posts[0].teacher={postType:'student_work'};
+  assert.equal((await run()).body.state,'ready');
+  assert.equal(prompts.length,1);
+});
+test('a failed regrade keeps the previous draft and an intervening edit wins',async()=>{
+  let n=0;
+  const {call,submit,posts,activeBoard}=setup({serverAI:true,onModelCall:async()=>{
+    n++;
+    if(n===2)return new Response('unavailable',{status:500});
+    if(n===3)posts[0].body='Bài mới';
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(analysis)}]}}]});
+  }});
+  activeBoard.auto_grade=false;
+  const post_id=(await submit()).body.post.id;
+  const run=(trigger,expected)=>call('grade_draft',{post_id,trigger,expected},board.owner);
+  assert.equal((await run('manual')).status,200);
+  const first=posts[0].teacher.assist.a;
+  assert.ok((await run('regrade',first.id)).status>=400);
+  assert.equal(posts[0].teacher.assist.a.id,first.id);
+  assert.equal((await run('regrade',first.id)).status,409);
+  assert.equal(posts[0].teacher.assist.a.id,first.id);
+  assert.equal(posts[0].teacher.score,undefined);
+});
+function gradingClient(rows,api,extra={}) {
+  const S={grading:new Set(),posts:new Map(rows.map(p=>[p.id,p])),batch:null};
+  const b={id:'b',autoGrade:true,assignment:{agentReviewV2:true}};
+  const src=html.slice(html.indexOf('function gradeState('),html.indexOf('/* ---------- cài đặt hệ thống'));
+  const ctx={
+    S,CAP:{aiReady:true,unifiedReview:true},isGV:()=>true,canManage:()=>true,api,
+    isTeacherAnnouncement:p=>p.teacher?.postType==='announcement', reviewPosts:()=>[...S.posts.values()],
+    getPost:id=>S.posts.get(id),getBoard:()=>b,renderSoon(){},toast(){},aiMsg:e=>e.message,STOP_CODES:new Set(),
+    canon:JSON.stringify,adoptTeacherPatch:(id,_,teacher)=>S.posts.set(id,{...S.posts.get(id),teacher}),
+    clientProv:()=>false,AbortController,DEMO_ID:'demo',...extra
+  };
+  return {S,b,...vm.runInNewContext(src+'\n;({gradePost,gradeState,gradeAll,batchCandidates})',ctx)};
+}
+test('batch count matches selection, double click coalesces and reviewed items never run',async()=>{
+  const candidates=[{}, {approvedAt:42,score:0},{assist:{a:{id:'draft'}}},
+    {assist:{agentReview:{kind:'analysis',status:'running',until:Date.now()+180000}}},
+    {postType:'announcement'}, {assist:{agentReview:{kind:'analysis',status:'failed'}}}]
+    .map((teacher,i)=>({id:'p'+i,boardId:'b',text:'bài',by:'hs',teacher}));
+  const calls=[];
+  const {b,gradeAll,gradePost,batchCandidates,S}=gradingClient(candidates,async (action,arg)=>{
+    calls.push([action,arg.post_id]);
+    return {state:'ready',teacher:{assist:{a:{id:arg.post_id}}}};
+  });
+  assert.deepEqual(asJson(batchCandidates(b)).map(p=>p.id),['p0','p5']);
+  const [summary,second]=await Promise.all([gradeAll(b),gradePost('p0')]);
+  assert.equal(second,'skipped');
+  assert.equal(summary.success,2);
+  assert.deepEqual(calls,[['grade_draft','p0'],['grade_draft','p5']]);
+  assert.equal(batchCandidates(b).length,0);
+  assert.equal(S.grading.size,0);
+  assert.equal(S.batch,null);
+});
+test('live V2 worker compatibility queues through run_analysis without issuing a direct grade',async()=>{
+  const calls=[];
+  const {gradePost}=gradingClient([{id:'p',by:'hs',boardId:'b',text:'bài'}],async(a,arg)=>{
+    calls.push([a,arg.operation]);return {started:true};
+  },{CAP:{aiReady:true}});
+  assert.equal(await gradePost('p'),'queued');
+  assert.deepEqual(calls,[['agent_review','run_analysis']]);
+});
+test('personal model uses the same CAS lease and aborts safely if student work changes',async()=>{
+  for(const stale of [false,true]) {
+    let model=0, teacher=null, body='Bài';
+    const {gradePost,S}=gradingClient([{id:'p',by:'hs',boardId:'b',text:body,teacher,images:[{k:'s',path:'x'}]}],null,{
+      clientProv:()=>true,schoolManagerFeatureAllowed:async()=>true,now:Date.now,uuid:()=>crypto.randomUUID(),
+      aiNow:()=>'personal',multiSkill:()=>({id:'legacy'}),asDefaults:()=>({}),uid:()=>crypto.randomUUID(),assistCtxOf:x=>x,
+      gradeGoogle:async()=>{model++;if(stale)body='new';return {diem:8,diem_toi_da:10,nhan_xet:'Đã đọc bài'};},
+      CAP:{aiReady:false,sb:{rpc:async(name,args)=>{
+        assert.equal(name,'update_post_teacher_if_unchanged');
+        assert.deepEqual(asJson(args.p_expected_work[1]),[{path:'x'}]);
+        if(body!==args.p_expected_work[0] || JSON.stringify(teacher)!==JSON.stringify(args.p_expected_teacher))return {data:false};
+        teacher=args.p_teacher;return {data:true};
+      }}}
+    });
+    if(stale)await assert.rejects(gradePost('p'),/thay đổi/);
+    else {
+      assert.equal(await gradePost('p'),'ready');
+      assert.equal(teacher.assist.a.analysis.suggestedScore,8);
+      assert.equal(await gradePost('p'),'skipped');
+    }
+    assert.equal(model,1);
+    assert.equal(S.grading.size,0);
+    assert.equal(teacher.approvedAt,undefined);
+    assert.equal(!!teacher.assist.a,!stale);
+  }
+});
+
+test('a common server key uses one grading engine even on manual boards with a local chat provider', async()=>{
+  let calls=0;
+  const {gradePost,b}=gradingClient([{id:'p',by:'hs',boardId:'b',text:'bài'}],async(a,arg)=>{
+    assert.equal(a,'grade_draft');
+    calls++;
+    return {state:'ready',teacher:{assist:{a:{id:'draft'}}}};
+  },{clientProv:()=>true});
+  b.autoGrade=false;
+  assert.equal(await gradePost('p'),'ready');
+  assert.equal(await gradePost('p'),'skipped');
+  assert.equal(calls,1);
+});
+test('a teacher edit while waiting for AI settings cancels the stale action', async()=>{
+  let finish;
+  const CAP={aiReady:true,unifiedReview:true,reviewStatus:new Promise(resolve=>{finish=resolve;})};
+  const {gradePost,S}=gradingClient([{id:'p',by:'hs',boardId:'b',text:'bài'}],()=>assert.fail('unexpected grading'),{CAP});
+  const action=gradePost('p');
+  S.posts.set('p',{...S.posts.get('p'),teacher:{score:0,approvedAt:123}});
+  finish();
+  assert.equal(await action,'skipped');
+  assert.equal(S.grading.size,0);
 });

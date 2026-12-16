@@ -162,7 +162,7 @@ test('Only the managing teacher sees the direct move button on a student card', 
       studyFormDisplayMark:() => null,
       studentFeedbackInlineHtml:() => '', linkChips:() => '', imgSrc:() => '', esc, ic:() => '', fmt:String,
     };
-    const card = vm.runInNewContext(section('function postCard(', '/* ---------- menu của một bài:') + '\npostCard', context);
+    const card = vm.runInNewContext(section('function gradeState(', 'function canQueue(') + section('function postCard(', '/* ---------- menu của một bài:') + '\npostCard', context);
     const output = card(original, false);
     assert.equal(output.includes('data-act="p-move"'), teacher && manage && !announcement);
   }
