@@ -1,6 +1,6 @@
 (function adminSource() {
   'use strict';
-  /* Admin-only presentation layer. No database writes or teacher layout changes. */
+  /* Shared operating console. The server authorizes every school operation. */
   const KEY = 'tuongai.adminConsole.v1:';
   let currentId = '';
   let state = null;
@@ -30,10 +30,9 @@
     const sorts = sortModes.map((x) => x[0]);
     state = {
       q: typeof saved.q === 'string' ? saved.q.slice(0, 120) : '',
-      school: typeof saved.school === 'string' ? saved.school : '',
       grade: typeof saved.grade === 'string' ? saved.grade : '',
       teacher: typeof saved.teacher === 'string' ? saved.teacher : '',
-      quick: ['all', 'pending', 'recent', 'uncategorized', 'pinned'].includes(saved.quick) ? saved.quick : 'all',
+      quick: ['all', 'pending', 'graded', 'approved', 'recent', 'uncategorized', 'pinned'].includes(saved.quick) ? saved.quick : 'all',
       sort: sorts.includes(saved.sort) ? saved.sort : 'priority',
       view: views.includes(saved.view) ? saved.view : 'list',
       pinned: Array.isArray(saved.pinned) ? saved.pinned.filter((v) => typeof v === 'string').slice(0, 3000) : [],
@@ -62,7 +61,7 @@
       else if (status === 'duyet') entry.approved++;
       entry.last = Math.max(entry.last, numeric(post.createdAt), numeric(post.updatedAt), numeric(post.aiAt), numeric(post.teacher && post.teacher.approvedAt));
     }
-    rows = [...data.values()].map((entry) => {
+    return [...data.values()].map((entry) => {
       const b = entry.board;
       return {
         ...entry,
@@ -75,13 +74,6 @@
         created: numeric(b.createdAt)
       };
     });
-    totals = {
-      boards: rows.length, posts: rows.reduce((sum, r) => sum + r.count, 0),
-      pending: rows.reduce((sum, r) => sum + r.pending, 0),
-      graded: rows.reduce((sum, r) => sum + r.graded, 0),
-      approved: rows.reduce((sum, r) => sum + r.approved, 0),
-      schools: new Set(rows.map((r) => r.school).filter(Boolean)).size
-    };
   }
   function options(values, selected, blank) {
     return '<option value="">' + safe(blank) + '</option>' +
@@ -92,11 +84,12 @@
     const query = state.q.trim().toLocaleLowerCase('vi');
     const now = Date.now();
     let list = rows.filter((r) => {
-      if (state.school && r.school !== state.school) return false;
       if (state.grade && r.grade !== state.grade) return false;
       if (state.teacher && r.teacher !== state.teacher) return false;
-      if (query && ![r.name, r.school, r.grade, r.teacher, r.subject].join(' ').toLocaleLowerCase('vi').includes(query)) return false;
+      if (query && ![r.name, r.school, r.declared, r.grade, r.teacher, r.subject].join(' ').toLocaleLowerCase('vi').includes(query)) return false;
       if (state.quick === 'pending' && r.pending === 0) return false;
+      if (state.quick === 'graded' && !r.graded) return false;
+      if (state.quick === 'approved' && !r.approved) return false;
       if (state.quick === 'recent' && (!r.last || now - r.last > 7 * 86400000)) return false;
       if (state.quick === 'uncategorized' && r.school && r.grade) return false;
       if (state.quick === 'pinned' && !isPinned(r.id)) return false;
@@ -122,7 +115,7 @@
     });
     return list;
   }
-  function shortLabel(r) { return r.school || 'Chưa phân loại'; }
+  function shortLabel(r) { return r.school || (r.declared ? r.declared + ' · chưa liên kết' : 'Chưa liên kết'); }
   function tag(text, variant) { return '<span class="adm-tag ' + (variant || '') + '">' + safe(text) + '</span>'; }
   function actions(r) {
     return '<div class="adm-actions">' +
@@ -166,9 +159,9 @@
       target.innerHTML = '<div class="adm-card-grid">' + list.map(card).join('') + '</div>';
     } else if (state.view === 'groups') {
       const groups = new Map();
-      list.forEach((r) => { const key = shortLabel(r); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); });
-      target.innerHTML = '<div class="adm-groups">' + [...groups.entries()].sort((a, b) => nameSort(a[0], b[0])).map(([group, items]) =>
-        '<details class="adm-group" open><summary><strong>' + safe(group) + '</strong><span>' + fmt(items.length) + ' bảng · ' + fmt(items.reduce((n, r) => n + r.pending, 0)) + ' chờ chấm</span></summary>' + table(items) + '</details>').join('') + '</div>';
+      list.forEach((r) => { const key = r.schoolId || 'none'; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); });
+      target.innerHTML = '<div class="adm-groups">' + [...groups.entries()].sort((a, b) => nameSort(a[1][0].school,b[1][0].school)).map(([group, items]) =>
+        '<details class="adm-group" open><summary><strong>' + safe(items[0].school || 'Chưa liên kết') + '</strong><span>' + fmt(items.length) + ' bảng · ' + fmt(items.reduce((n, r) => n + r.pending, 0)) + ' chờ chấm</span></summary>' + table(items) + '</details>').join('') + '</div>';
     } else {
       target.innerHTML = table(list);
     }
@@ -198,54 +191,329 @@
     draw();
   }
   function reset() {
-    state.q = ''; state.school = ''; state.grade = ''; state.teacher = ''; state.quick = 'all';
-    saveState();
+    resetFilters();
     render(context);
   }
+  // The school API is the authority for membership, links and permissions.
+  // A school written on a legacy board is only a search hint.
+  let session;
+  function clear() {
+    session = null; state = null; context = null; currentId = '';
+    rows = []; totals = {};
+  }
+  function active(c) {
+    const {view} = c.S;
+    return !!c.ME() && !c.S.guest && c.ME().role === 'gv' && view.name === 'home' && !view.owner &&
+      (c.isAdmin() ? view.tab === 'mine' : view.tab === 'school');
+  }
+  function valid(x) {
+    return x === session && x.id === x.c.S.meId && x.c.isAdmin() === x.admin;
+  }
+  function redraw(x) {
+    if (valid(x) && active(x.c)) x.c.renderSoon();
+  }
+  async function reload(x, select) {
+    if (!valid(x) || x.loading) return;
+    x.loading = true; x.error = '';
+    redraw(x);
+    try {
+      const data = await x.c.api('school_manager', {operation:'overview'});
+      if (!valid(x)) return;
+      if (data.platformAdmin !== x.admin || !['schools','boards','members'].every(k => Array.isArray(data[k]))) throw Error();
+      data.schools.sort((a,b) => nameSort(a.name,b.name));
+      x.data = data;
+      if (select) { x.scope = select; x.tab = 'home'; resetFilters(); }
+      if (!x.admin && !x.scope) {
+        x.scope = data.schools.find(s => canLead(x,s.id))?.id || data.schools[0]?.id || '';
+      }
+      if (x.scope && !(x.admin && x.scope === 'none') && !data.schools.some(s => s.id === x.scope)) {
+        x.scope = ''; x.tab = 'home'; resetFilters();
+        if (!x.admin) x.scope = data.schools[0]?.id || '';
+        x.c.toast('Quyền truy cập trường đã thay đổi.');
+      }
+      x.loaded = Date.now();
+    } catch(e) {
+      if (valid(x)) { x.data = null; x.error = 'Không tải được danh mục và quyền quản lý trường. Hãy thử lại.'; }
+    } finally { x.loading = false; redraw(x); }
+  }
+  function canLead(x,id) {
+    return x.admin || x.data.members.some(m => m.schoolId === id && m.userId === x.id && m.memberRole === 'manager');
+  }
+  function resetFilters() {
+    state.q = ''; state.grade = ''; state.teacher = ''; state.quick = 'all'; saveState();
+  }
+  function change(x,scope,tab,quick) {
+    if (!valid(x) || x.busy || x.loading || !x.data) return;
+    if (!(x.admin && (!scope || scope === 'none')) && !x.data.schools.some(s=>s.id===scope)) return;
+    if (x.scope !== scope || quick) {
+      resetFilters(); x.c.S.memberSel?.clear();
+      x.c.S.memberQ = ''; x.c.S.memberFilter = 'all';
+    }
+    if (quick === 'accounts') x.c.S.memberFilter='pending';
+    else if (quick) state.quick = quick;
+    x.scope = scope; x.tab = tab;
+    if (tab === 'teachers' && x.admin && !scope) void x.c.refreshMembers(true);
+    render(x.c);
+  }
+  async function run(x,operation,fields,success) {
+    if (!valid(x) || !active(x.c) || x.busy || x.loading || !x.data) return;
+    const global = ['activate_directory','reconcile_directory','create_school'].includes(operation);
+    if (global ? (!x.admin || x.scope) : (!x.scope || x.scope !== fields.school_id || !canLead(x,x.scope))) return;
+    x.busy = true;
+    const root = document.querySelector('.admin-console');
+    if (root) { root.inert = true; root.setAttribute('aria-busy','true'); }
+    try {
+      const result = await x.c.api('school_manager',{operation,...fields});
+      if (!valid(x)) return;
+      x.c.toast(operation === 'reconcile_directory' ? `Đã liên kết ${Number(result.linked||0)} bảng. Cần kiểm tra thêm ${Number(result.skipped||0)} bảng.` : success);
+      await reload(x,result.school?.id || result.results?.find(r=>r.created)?.schoolId);
+    } catch(e) {
+      if (valid(x)) x.c.toast(e.message || 'Chưa lưu được thay đổi.');
+    } finally {
+      x.busy = false;
+      if (root) { root.inert = false; root.removeAttribute('aria-busy'); }
+      redraw(x);
+    }
+  }
+  function summarize(list) {
+    const sum = key => list.reduce((n,r) => n + r[key],0);
+    return {boards:list.length,posts:sum('count'),pending:sum('pending'),graded:sum('graded'),approved:sum('approved')};
+  }
+  function snapshot(x) {
+    const d=x.data, school=d.schools.find(s=>s.id===x.scope);
+    const links=new Map(d.boards.map(b=>[b.boardId,b.schoolId]));
+    const names=new Map(d.schools.map(s=>[s.id,s.name]));
+    const allowed=id=> !x.scope || (x.scope==='none' ? !id : id===x.scope);
+    const leader=!!school && canLead(x,school.id);
+    const members=d.members.filter(m=>m.schoolId===x.scope);
+    const people=x.c.S.memberList?.filter(m=>m.role==='teacher') || d.availableTeachers || [];
+    const assigned=new Set(d.members.map(m=>m.userId));
+    const teachers=school ? members : people.filter(m=>!x.scope || !assigned.has(m.id));
+    const linked=d.boards.filter(b=>b.schoolId===x.scope);
+    const all=x.admin ? gather().map(r=>{
+      const schoolId=links.get(r.id);
+      return {...r,schoolId,declared:r.school,school:names.get(schoolId)||''};
+    }) : [];
+    rows=all.filter(r=>allowed(r.schoolId));
+    totals=summarize(rows);
+    const groups=new Map(d.schools.map(s=>[s.id,{...s,records:[],staff:0}]));
+    const unlinked={id:'none',name:'Chưa liên kết',records:[],staff:people.filter(m=>!assigned.has(m.id)).length};
+    for (const r of all) (groups.get(r.schoolId)||unlinked).records.push(r);
+    for (const m of d.members) if(groups.has(m.schoolId))groups.get(m.schoolId).staff++;
+    const units=[...groups.values(),unlinked].map(g=>({...g,...summarize(g.records)}));
+    return {school,leader,teachers,linked,units,unlinked};
+  }
+  const tabs=[
+    ['home','Tổng quan','grid'],['schools','Trường học','book'],['teachers','Giáo viên','users'],
+    ['boards','Bảng học tập','wall'],['reports','Báo cáo','chart'],['settings','Cài đặt','gear']
+  ];
+  function jump(tab,label,scope,quick='') {
+    return `<button type="button" class="hub-link" data-jump="${tab}" data-scope="${safe(scope)}" data-quick="${quick}">${safe(label)}<span aria-hidden="true"> →</span></button>`;
+  }
+  function cards(x,m) {
+    const count=(key)=>m.linked.reduce((n,b)=>n+numeric(b[key]),0);
+    const stats=x.admin ? [
+      ['Trường học',m.school?1:x.scope?0:x.data.schools.length,'schools','book','#3167ab'],
+      ['Giáo viên',m.teachers.length,'teachers','users','#157278'],
+      ['Bảng học tập',totals.boards,'boards','grid','#355797','all'],
+      ['Chờ chấm',totals.pending,'boards','clock','#ad6407','pending'],
+      ['AI đã chấm',totals.graded,'boards','spark','#7155ba','graded'],
+      ['Đã duyệt',totals.approved,'boards','check','#17714c','approved']
+    ] : [
+      ['Giáo viên',m.teachers.length,'teachers','users','#157278'],
+      ['Bảng liên kết',m.linked.length,'boards','grid','#355797'],
+      ['Bài học sinh nộp',count('submissions'),'reports','book','#7155ba'],
+      ['Đã duyệt',count('reviewed'),'reports','check','#17714c']
+    ];
+    return `<section class="adm-stats hub-stats" aria-label="Thống kê theo phạm vi" aria-live="polite">${stats.map(([name,n,tab,icon,color,q])=>
+      `<button type="button" class="adm-stat" style="--accent:${color}" data-jump="${tab}" data-scope="${tab==='schools'?'':safe(x.scope)}" data-quick="${q||''}"><span>${x.c.ic(icon,'ic-sm')}${name}</span><strong>${fmt(n)}</strong></button>`).join('')}</section>`;
+  }
+  function tableFor(headers,body) {
+    return `<div class="hub-scroll" tabindex="0"><table class="hub-table"><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="${headers.length}">Chưa có dữ liệu trong phạm vi này.</td></tr>`}</tbody></table></div>`;
+  }
+  function directory(m) {
+    const list=m.units.filter(u=>u.id!=='none');
+    return tableFor(['Trường học','Mã trường','Giáo viên','Bảng hoạt động','Chờ chấm',''],
+      list.map(u=>`<tr><td><strong>${safe(u.name)}</strong></td><td>${safe(u.code)}</td><td>${fmt(u.staff)}</td><td>${fmt(u.boards)}</td><td>${fmt(u.pending)}</td><td>${jump('home','Quản lý',u.id)}</td></tr>`).join(''));
+  }
+  function report(x,m) {
+    if (!x.admin) {
+      return tableFor(['Bảng liên kết','Môn học','Bài nộp','Đã duyệt'],m.linked.map(b=>
+        `<tr><td>${safe(b.name)}</td><td>${safe(b.subject)}</td><td>${fmt(b.submissions)}</td><td>${fmt(b.reviewed)}</td></tr>`).join(''));
+    }
+    const items=x.scope ? rows : m.units;
+    return tableFor([x.scope?'Bảng học tập':'Trường học',x.scope?'Giáo viên':'Số bảng','Bài đăng','Chờ chấm','AI đã chấm','Đã duyệt'],
+      items.map(r=>`<tr><td>${x.scope?safe(r.name):jump('reports',r.name,r.id)}</td><td>${x.scope?safe(r.teacher):fmt(r.boards)}</td><td>${fmt(x.scope?r.count:r.posts)}</td><td>${fmt(r.pending)}</td><td>${fmt(r.graded)}</td><td>${fmt(r.approved)}</td></tr>`).join(''));
+  }
+  function overview(x,m) {
+    if (!x.admin) return `<h3>Bài nộp theo bảng</h3>`+report(x,m);
+    const pending=x.c.S.memberList?.filter(p=>p.status==='pending').length||0;
+    const list=rows.filter(r=>r.pending||r.graded).sort((a,b)=>b.pending-a.pending||b.graded-a.graded).slice(0,6);
+    const task=(label,n,tab,scope,quick)=>`<div class="hub-task"><span>${label}</span>${jump(tab,n,scope,quick)}</div>`;
+    return `<div class="hub-split"><h3>Ưu tiên xử lý</h3>${jump('boards','Xem tất cả bảng',x.scope,'all')}</div>
+      <div class="hub-work"><div class="hub-tasks">
+      ${task('Bài chờ chấm',fmt(totals.pending)+' bài','boards',x.scope,'pending')}
+      ${task('Bản AI chờ duyệt',fmt(totals.graded)+' bài','boards',x.scope,'graded')}
+      ${!x.scope?task('Bảng chưa liên kết',fmt(m.unlinked.records.length)+' bảng','boards','none','all')+
+        task('Tài khoản chờ duyệt',fmt(pending)+' tài khoản','teachers','', 'accounts'):
+        m.school?task('Thành viên trường',fmt(m.teachers.length)+' người','teachers',x.scope):
+        task('Đối chiếu trường','Mở danh mục','schools','')}</div>
+      ${tableFor(['Bảng học tập',m.school?'Giáo viên':'Trường học','Chờ chấm','Chờ duyệt'],list.map(r=>
+       `<tr><td><button type="button" class="hub-link" data-act="open-board" data-id="${safe(r.id)}">${safe(r.name)}</button></td><td>${safe(m.school?r.teacher:shortLabel(r))}</td><td>${fmt(r.pending)}</td><td>${fmt(r.graded)}</td></tr>`).join('')||'<tr><td colspan="4">Không còn bài cần chấm hoặc duyệt.</td></tr>')}
+      </div>`;
+  }
   function render(c) {
-    if (!c || !c.isAdmin() || c.S.view.name !== 'home' || c.S.view.tab !== 'mine' || c.S.view.owner) return false;
-    context = c;
+    if (!active(c)) return false;
+    if (!session || session.id!==c.S.meId || session.admin!==c.isAdmin()) {
+      clear();
+      session={id:c.S.meId,admin:c.isAdmin(),c,scope:'',tab:'home',data:null,loading:false,error:'',busy:false};
+    }
+    context=c;
     readState(c.S.meId);
-    gather();
-    const root = document.getElementById('view');
-    if (!root) return false;
-    const schools = [...new Set(rows.map((r) => r.school).filter(Boolean))];
+    const x=session,root=document.getElementById('view');
+    x.c=c;
+    if (!x.loading && !x.error && (!x.data || (!root.querySelector('.admin-console') && Date.now()-x.loaded>60000))) void reload(x);
+    const crumbs=`<div class="crumbs"><nav><span>Không gian làm việc</span><span>/</span><span class="cur">${x.admin?'Quản trị':'Nhà trường'}</span></nav><div class="crumbs-r">${c.acctChip()}</div></div>`+
+      (c.ME().mustChange?'<div class="warnline row-between"><span>Hãy thay đổi mật khẩu mặc định để bảo vệ tài khoản.</span><button class="btn btn-sm btn-navy" data-act="change-pw">Đổi mật khẩu</button></div>':'');
+    if (!x.data || x.loading || (!x.admin && !x.data.schools.length)) {
+      root.innerHTML=`<div class="admin-console">${crumbs}<h1>Trung tâm điều hành</h1><section class="adm-management hub-pad"><p role="status">${x.error||(x.loading?'Đang tải phạm vi quản lý…':'Tài khoản chưa được gán vào trường nào.')}</p>
+      ${x.loading?'':'<button class="btn btn-soft" id="hub-retry">Tải lại</button>'}
+      ${!x.admin?'<button class="btn btn-ghost" data-act="tab" data-tab="mine">Bảng của tôi</button>':''}</section></div>`;
+      root.querySelector('#hub-retry')?.addEventListener('click',()=>reload(x));
+      if (x.admin && x.error && !x.scope) {
+        rows=gather(); totals=summarize(rows);
+        const fallback=document.createElement('div');
+        root.querySelector('.admin-console').appendChild(fallback);
+        boardList(c,fallback);
+      }
+      return true;
+    }
+    const m=snapshot(x),d=x.data;
+    const admin=x.admin,school=m.school,unassigned=x.scope==='none';
+    const items=tabs.filter(([id])=>{
+      if(id==='schools')return admin;
+      if(id==='settings')return !unassigned;
+      return admin||m.leader;
+    });
+    if (!items.some(([id])=>id===x.tab)) x.tab=items[0][0];
+    const label=items.find(([id])=>id===x.tab)[1];
+    const allowedCreate=admin&&(!school||school.status==='active');
+    const pick=(id,name)=>`<option value="${safe(id)}"${id===x.scope?' selected':''}>${safe(name)}</option>`;
+    const choices=(admin?pick('','Toàn hệ thống'):'')+d.schools.map(s=>pick(s.id,s.name+' · '+s.code)).join('')+(admin?pick('none','Chưa liên kết'):'');
+    const marker=x.id+'|'+x.scope+'|'+x.tab;
+    // Keep unsaved forms in place when a background board update arrives.
+    const old=root.querySelector('.admin-console');
+    if (old?.dataset.section===marker && old.dataset.loaded===String(x.loaded) && ['schools','settings','teachers'].includes(x.tab)) {
+      const stats=old.querySelector('.hub-stats');
+      if(stats)stats.outerHTML=cards(x,m);
+      if(x.tab==='teachers'&&!x.scope)c.drawMembers();
+      if(x.tab==='schools'&&!x.scope){
+        const list=old.querySelector('.hub-school>.hub-scroll');
+        if(list)list.outerHTML=directory(m);
+      }
+      return true;
+    }
+    root.innerHTML=`<div class="admin-console" data-section="${safe(marker)}" data-loaded="${x.loaded}">
+      ${crumbs}
+      <header class="adm-header"><div><p class="adm-eyebrow">TƯỜNG HỌC TẬP AI</p><h1>Trung tâm điều hành</h1></div>
+        <div class="adm-header-actions"><label class="hub-scope"><span>Phạm vi quản lý</span><select id="adm-school" aria-label="Phạm vi quản lý">${choices}</select></label>
+        <button type="button" class="btn btn-soft" id="hub-refresh" title="Cập nhật dữ liệu trường" aria-label="Cập nhật dữ liệu trường">${c.ic('restore')}</button>
+        ${allowedCreate?`<button type="button" class="btn btn-navy" data-act="new-board">${c.ic('plus')} Tạo bảng</button>`:(!admin?'<button class="btn btn-soft" data-act="tab" data-tab="mine">Bảng của tôi</button>':'')}</div>
+      </header>
+      ${admin||m.leader?cards(x,m):''}
+      <nav class="hub-tabs" aria-label="Điều hành">${items.map(([id,name,icon])=>`<button type="button" data-jump="${id}" data-scope="${safe(x.scope)}"${id===x.tab?' aria-current="page"':''}>${c.ic(icon,'ic-sm')}${name}</button>`).join('')}</nav>
+      <div id="hub-body" aria-label="${label}" role="region"></div></div>`;
+    const host=root.querySelector('.admin-console'),body=root.querySelector('#hub-body');
+    host.addEventListener('click',event=>{
+      const link=event.target.closest('[data-jump]');
+      if(!link)return;
+      const {scope,jump:next,quick}=link.dataset;
+      change(x,scope,next,quick);
+    });
+    root.querySelector('#adm-school').onchange=e=>change(x,e.target.value,x.tab);
+    root.querySelector('#hub-refresh').onclick=()=>{
+      if (admin) void c.refreshMembers(true);
+      void reload(x);
+    };
+    const panel=(extra='')=>{
+      const el=document.createElement('section');
+      el.className='adm-management hub-pad '+extra;
+      body.appendChild(el);return el;
+    };
+    const mount=(section,extra={})=>{
+      const el=panel('hub-school');
+      if(!window.TuongAiSchoolManagerUI?.mount) { el.textContent='Không tải được chức năng quản lý trường. Hãy tải lại trang.';return; }
+      window.TuongAiSchoolManagerUI.mount({panel:el,state:d,section,selected:x.scope,esc:c.esc,toast:c.toast,
+        myId:()=>x.id,manage:id=>change(x,id,'home'),run:(...a)=>run(x,...a),...extra});
+    };
+    if (x.tab==='home') panel().innerHTML=overview(x,m);
+    if (x.tab==='schools') {
+      if(!x.scope)mount('schools',{directory:directory(m)});
+      else if (school) {
+        panel().innerHTML=`<div class="hub-split"><h3>${safe(school.name)}</h3>${jump('schools','Danh mục trường','')}</div>
+          <p class="meta">Mã trường <b>${safe(school.code)}</b> · ${school.status==='active'?'Đang hoạt động':'Tạm khóa'} · ${fmt(m.linked.length)} bảng đã liên kết, gồm cả bảng đã lưu trữ hoặc trong thùng rác.</p>
+          <div class="row-gap">${jump('teachers','Quản lý giáo viên',x.scope)}${jump('boards','Bảng học tập',x.scope)}${jump('settings','Cấu hình trường',x.scope)}</div>`;
+        mount('links');mount('audit');
+      } else panel().innerHTML=`<h3>Chưa liên kết</h3><p>${fmt(rows.length)} bảng đang hoạt động và ${fmt(m.teachers.length)} giáo viên chưa thuộc trường nào.</p>${jump('schools','Đối chiếu danh mục trường','')}`;
+    }
+    if (x.tab==='teachers') {
+      if (!x.scope) c.renderMembers(panel('hub-members'));
+      else if (school) mount('teachers');
+      else panel().innerHTML='<h3>Giáo viên chưa thuộc trường nào</h3>'+tableFor(['Giáo viên','Đơn vị khai báo','Môn học'],m.teachers.map(t=>`<tr><td>${safe(t.full_name||t.email)}</td><td>${safe(t.school||'—')}</td><td>${safe(t.subject||'—')}</td></tr>`).join(''))+jump('schools','Đối chiếu danh mục trường','');
+    }
+    if (x.tab==='boards') {
+      if (admin) boardList(c,body);
+      if (school && m.leader) mount('links');
+    }
+    if (x.tab==='reports') {
+      panel().innerHTML=`<div class="hub-split"><h3>${school?safe(school.name):unassigned?'Bảng chưa liên kết':'Báo cáo theo trường'}</h3></div>
+        <p class="meta">${admin?'Chỉ tính bảng đang hoạt động. Bài đăng gồm cả thông báo của giáo viên.':'Thống kê bài nộp trên các bảng đã liên kết với trường.'}</p>`+report(x,m);
+      if (school && m.leader) mount('audit');
+    }
+    if (x.tab==='settings') {
+      if (school) mount('settings');
+      else if (admin) panel().innerHTML=`<h3>Cài đặt toàn hệ thống</h3><div class="hub-settings">
+        <button class="btn btn-soft" data-act="ai-settings">${c.ic('gear')} Cấu hình hệ thống và AI</button>
+        <button class="btn btn-soft" data-act="mb-mail-setup">${c.ic('send')} Cấu hình Gmail</button>
+        <button class="btn btn-soft" data-act="agent-queue">${c.ic('spark')} Hàng chờ chấm AI</button></div>
+        <p class="meta">Chọn một trường ở mục Phạm vi quản lý để cấu hình chấm AI, theo dõi tiến bộ và báo cáo lớp của trường đó.</p>`;
+    }
+    return true;
+  }
+  function selectedSchool() {
+    const x=session;
+    if (!x?.admin || !valid(x) || !active(x.c) || x.loading) return null;
+    return x.data?.schools.find(s=>s.id===x.scope && s.status==='active') || null;
+  }
+  function invalidate() {
+    if (session) { session.data=null;session.error='';redraw(session); }
+  }
+  function boardList(c,root) {
     const grades = [...new Set(rows.map((r) => r.grade).filter(Boolean))];
     const teachers = [...new Set(rows.map((r) => r.teacher).filter(Boolean))];
     const buttonGroup = (value, title) => '<button type="button" data-admin-view="' + value + '" aria-pressed="' + (state.view === value) + '">' + title + '</button>';
     root.innerHTML =
-      '<div class="admin-console">' +
-      '<div class="crumbs"><nav><span>Không gian làm việc</span><span>/</span><span class="cur">Toàn hệ thống</span></nav><div class="crumbs-r"><span class="pill">Quản trị</span>' + c.acctChip() + '</div></div>' +
-      (c.ME().mustChange ? '<div class="warnline row-between"><span>Hãy thay đổi mật khẩu mặc định để bảo vệ tài khoản.</span><button class="btn btn-sm btn-navy" data-act="change-pw">Đổi mật khẩu</button></div>' : '') +
-      '<header class="adm-header"><div><p class="adm-eyebrow">TƯỜNG HỌC TẬP AI · TRUNG TÂM ĐIỀU HÀNH</p><h1>Quản trị bảng toàn hệ thống</h1><p>Quản lý bảng theo trường học, khối lớp và giáo viên. Ưu tiên những lớp cần xử lý.</p></div>' +
-      '<div class="adm-header-actions"><button type="button" class="btn btn-soft" data-act="school-manager">' + c.ic('users') + ' Quản lý trường</button><button type="button" class="btn btn-navy" data-act="new-board">' + c.ic('plus') + ' Tạo bảng</button></div></header>' +
-      '<section class="adm-stats" aria-label="Số liệu bảng hiện tại">' +
-      '<div class="adm-stat"><span>Tổng số bảng</span><strong>' + fmt(totals.boards) + '</strong><small>' + fmt(totals.schools) + ' trường đã phân loại</small></div>' +
-      '<div class="adm-stat"><span>Bài chờ chấm</span><strong>' + fmt(totals.pending) + '</strong><small>Cần xử lý</small></div>' +
-      '<div class="adm-stat"><span>AI đã chấm</span><strong>' + fmt(totals.graded) + '</strong><small>Chờ duyệt hoặc xử lý</small></div>' +
-      '<div class="adm-stat"><span>Bài đã duyệt</span><strong>' + fmt(totals.approved) + '</strong><small>Tổng ' + fmt(totals.posts) + ' bài đăng</small></div></section>' +
       '<section class="adm-management" aria-label="Quản lý danh sách bảng">' +
-      '<div class="adm-management-heading"><div><h2>Danh sách bảng</h2><p>Bộ lọc dành riêng cho quản trị viên</p></div><span id="adm-count" class="adm-count" role="status"></span></div>' +
+      '<div class="adm-management-heading"><div><h2>Danh sách bảng</h2><p>Tìm và lọc trong phạm vi đã chọn</p></div><span id="adm-count" class="adm-count" role="status"></span></div>' +
       '<div class="adm-controls"><label class="adm-search"><span class="sr">Tìm bảng, trường, giáo viên</span><span>⌕</span><input id="adm-q" type="search" value="' + safe(state.q) + '" placeholder="Tìm bảng, trường, giáo viên, môn học…"></label>' +
-      '<label><span class="sr">Lọc theo trường</span><select id="adm-school">' + options(schools, state.school, 'Tất cả trường') + '</select></label>' +
       '<label><span class="sr">Lọc theo khối</span><select id="adm-grade">' + options(grades, state.grade, 'Tất cả khối') + '</select></label>' +
       '<label><span class="sr">Lọc theo giáo viên</span><select id="adm-teacher">' + options(teachers, state.teacher, 'Tất cả giáo viên') + '</select></label>' +
       '<label><span class="sr">Sắp xếp</span><select id="adm-sort">' + sortModes.map(([value, title]) => '<option value="' + value + '"' + (state.sort === value ? ' selected' : '') + '>' + safe(title) + '</option>').join('') + '</select></label></div>' +
       '<div class="adm-toolbar"><div class="adm-quick" role="group" aria-label="Bộ lọc nhanh">' +
-      [['all', 'Tất cả'], ['pending', 'Cần xử lý'], ['recent', '7 ngày gần đây'], ['uncategorized', 'Chưa phân loại'], ['pinned', 'Đã ghim']].map(([value, title]) => '<button type="button" data-admin-quick="' + value + '" aria-pressed="' + (state.quick === value) + '">' + title + '</button>').join('') +
+      [['all', 'Tất cả'], ['pending', 'Chờ chấm'], ['graded','AI đã chấm'], ['approved','Đã duyệt'], ['recent', '7 ngày gần đây'], ['uncategorized', 'Chưa phân loại'], ['pinned', 'Đã ghim']].map(([value, title]) => '<button type="button" data-admin-quick="' + value + '" aria-pressed="' + (state.quick === value) + '">' + title + '</button>').join('') +
       '</div><div class="adm-views" role="group" aria-label="Kiểu hiển thị">' + buttonGroup('list', '☷ Danh sách') + buttonGroup('cards', '▦ Thẻ') + buttonGroup('groups', '≡ Nhóm trường') + '</div></div>' +
       '<div id="adm-results" aria-live="polite"></div>' +
-      '<p class="adm-note">Ghim, bộ lọc và thứ tự thủ công được lưu riêng trên trình duyệt này, không thay đổi bảng hay giao diện giáo viên. Trong chế độ thủ công, kéo thả hàng trên máy tính hoặc dùng mũi tên ↑ ↓.</p></section></div>';
+      '<p class="adm-note">Ghim, bộ lọc và thứ tự thủ công được lưu riêng trên trình duyệt này, không thay đổi bảng hay giao diện giáo viên. Trong chế độ thủ công, kéo thả hàng trên máy tính hoặc dùng mũi tên ↑ ↓.</p></section>';
     root.querySelector('#adm-q').addEventListener('input', (event) => {
       state.q = event.target.value; saveState(); draw();
     });
-    const selectors = { 'adm-school': 'school', 'adm-grade': 'grade', 'adm-teacher': 'teacher', 'adm-sort': 'sort' };
+    const selectors = { 'adm-grade': 'grade', 'adm-teacher': 'teacher', 'adm-sort': 'sort' };
     Object.entries(selectors).forEach(([id, key]) => {
       root.querySelector('#' + id).addEventListener('change', (event) => {
         state[key] = event.target.value; saveState(); draw();
       });
     });
-    root.querySelector('.admin-console').addEventListener('click', (event) => {
+    root.querySelector('.adm-management').addEventListener('click', (event) => {
       const quick = event.target.closest('[data-admin-quick]');
       const view = event.target.closest('[data-admin-view]');
       const pin = event.target.closest('[data-admin-pin]');
@@ -271,5 +539,5 @@
     draw();
     return true;
   }
-  window.TuongAiAdminConsole = { render };
+  window.TuongAiAdminConsole = { render, clear, invalidate, selectedSchool };
 })();
