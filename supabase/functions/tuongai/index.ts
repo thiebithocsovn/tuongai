@@ -5,7 +5,7 @@
 // - Quản trị: danh sách thành viên, duyệt, khóa, đặt lại mật khẩu, tạo, xóa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { approvalMailConfigured, queueApprovalEmail, deliverApprovalEmail, googleMailSettings, resendMailConfigured, sendGoogleApprovalMail } from "./approval-email.ts";
-import { AUTO_GRADE_RETRY_MS, gradeFailure } from "./auto-grade-retry.ts";
+import { gradeFailure } from "./auto-grade-retry.ts";
 import { encodeBase64, decodeBase64 } from "jsr:@std/encoding@1/base64";
 import { studentPost as publicPost, ownsStudentPost, visibleToStudent, isTeacherAnnouncement, studentSimilarQuestions } from "./student-visibility.ts";
 import { answerReference, answerImages, answerImageRules } from "./answer-reference.ts";
@@ -271,118 +271,6 @@ async function agentReviewMaterials(post: any) {
   return { media, text: texts.join("\n\n").slice(0, 22000), warnings };
 }
 
-async function gradePost(post: any, board: any) {
-  // AI currently evaluates typed text and images, not Word/PDF/video file bytes.
-  if (!(post.images || []).length && !String(post.body || "").trim()) {
-    throw new Fail("no_grade_input", "Bài chỉ có tệp Word/PDF/video. Thầy cô cần xem tệp và chấm thủ công; AI chưa đọc trực tiếp các tệp này.", 422);
-  }
-  const imgs = await imagesOf(post);
-  const reference = answerReference(post.teacher?.assist?.ctx);
-  const raw = await callGemini(buildPrompt(board, post, imgs.length), [...imgs, ...reference.images]);
-  const max = Number(board.assignment?.maxScore) || 10;
-  const skill = multiSkill(reference.context.subject || board.subject);
-  if (skill.id !== "legacy" && multiRubric(raw, max) === null)
-    throw new Fail("invalid_json", "Chưa đủ căn cứ hoặc biểu điểm AI không khớp. Hãy bổ sung đề, hướng dẫn chấm và kiểm tra ảnh.", 422);
-  const ai = { ...cleanAI(raw, max), ...(skill.id !== "legacy" ? { skill: skill.id + "@1.0" } : {}) };
-  const ai_at = new Date().toISOString();
-  const { data: saved, error } = await db.rpc("grade_post_if_unchanged", {
-    p_post_id: post.id, p_expected_body: String(post.body || ""),
-    p_expected_images: post.images || [], p_ai: ai, p_ai_at: ai_at,
-  });
-  if (error) throw new Fail("server", error.message, 500);
-  if (!saved) throw new Fail("stale_submission", "Bài làm đã thay đổi trong lúc AI chấm. Hãy mở lại bài và chấm phiên bản mới.", 409);
-  return { ai, ai_at };
-}
-
-// Record only non-sensitive error codes in a teacher-only CAS field.
-// Never store Gemini raw responses, prompts, key material or unpublished score data.
-async function saveAutoGradeState(postId: string, failure: ReturnType<typeof gradeFailure>, attempt: number, retrying: boolean) {
-  const { data: current, error } = await db.from("posts").select("*").eq("id", postId).maybeSingle();
-  if (error || !current || current.ai || current.ai_at || current.teacher?.approvedAt ||
-      typeof current.teacher?.score === "number") return false;
-  const teacher = { ...(current.teacher || {}), assist: {
-    ...(current.teacher?.assist || {}),
-    autoGrade: {
-      status: retrying ? "retrying" : "failed", code: failure.code,
-      message: failure.message, attempts: attempt, updatedAt: Date.now(),
-      ...(retrying ? { nextAt: Date.now() + AUTO_GRADE_RETRY_MS[Math.max(0,attempt-1)] } : {}),
-    },
-  } };
-  try {
-    await writeReviewTeacher(current, teacher);
-    return true;
-  } catch (e) {
-    // A concurrent teacher action takes precedence; never overwrite its work.
-    console.warn("auto_grade_audit_conflict", postId, gradeFailure(e).code);
-    return false;
-  }
-}
-
-// Keep the original server-side grade-to-draft behavior, also for retry success.
-async function saveAutoGradedReviewDraft(post: any, board: any) {
-  if (!post.ai || post.teacher?.approvedAt || post.teacher?.assist?.a) return;
-  const ai = post.ai;
-  try {
-    const analysis = cleanAnalysis({
-      summary: ai.nhan_xet || "Thầy cô kiểm tra nội dung và đối chiếu bài làm trước khi duyệt.",
-      feedback: ai.nhan_xet,
-      strengths: ai.diem_manh,
-      limitations: ai.canh_bao ? [ai.canh_bao] : [],
-      errors: (Array.isArray(ai.loi_sai) ? ai.loi_sai : []).filter((e: any) => e.buoc || e.vi_tri).map((e: any) => ({
-        title: e.loi, skill: e.loi, evidence: [e.cau || e.vi_tri, e.buoc].filter(Boolean).join(" · "),
-        hypothesis: e.nguyen_nhan,
-        verificationQuestion: "Em hãy giải thích vì sao em thực hiện bước này và thử làm lại.",
-        remediation: e.sua, confidence: ai.canh_bao ? "low" : "medium",
-      })),
-    });
-    const model = (await config("gemini_model")) || "gemini-flash-latest";
-    const a = makeReviewDraft(analysis, reviewContext(post, board), model, Date.now(), crypto.randomUUID());
-    post.teacher = await writeReviewTeacher(post, { ...post.teacher, assist: reviewAudit({
-      ...post.teacher?.assist, a, autoGrade: {
-        status: "ready", attempts: Math.max(1, Number(post.teacher?.assist?.autoGrade?.attempts || 1)),
-        updatedAt: Date.now(),
-      },
-      agentReview: { kind: "analysis", status: "ready", attempts: 1 },
-    }, "completed", "analysis", "server") });
-  } catch (e) {
-    // AI grade is already safely persisted. The draft can be prepared by the teacher later.
-    console.warn("auto_grade_review_draft_skipped", post.id, gradeFailure(e).code);
-  }
-}
-
-// Follow-up retries run only for the specific, unchanged, unapproved submission.
-// At most two additional Gemini calls. No database scan and no research backfill.
-async function retryAutoGrade(postId: string, boardId: string, expectedBody: string, expectedImages: any[]) {
-  for (let i = 0; i < AUTO_GRADE_RETRY_MS.length; i++) {
-    await new Promise<void>((resolve) => setTimeout(resolve, AUTO_GRADE_RETRY_MS[i]));
-    const [p, b] = await Promise.all([
-      db.from("posts").select("*").eq("id", postId).maybeSingle(),
-      db.from("boards").select("*").eq("id", boardId).maybeSingle(),
-    ]);
-    const post = p.data, board = b.data;
-    if (p.error || b.error || !post || !board || post.board_id !== board.id ||
-        post.owner !== board.owner || post.by !== "hs" || !board.auto_grade ||
-        board.archived || board.trashed || post.ai || post.ai_at ||
-        post.teacher?.approvedAt || typeof post.teacher?.score === "number" ||
-        post.body !== expectedBody ||
-        JSON.stringify(post.images || []) !== JSON.stringify(expectedImages)) return;
-    const attempt = i + 2;
-    try {
-      Object.assign(post, await gradePost(post, board));
-      await saveAutoGradedReviewDraft(post, board);
-      console.info("auto_grade_retry_succeeded", postId, attempt);
-      return;
-    } catch (e) {
-      const failure = gradeFailure(e);
-      if (failure.code === "stale_submission") return;
-      const willRetry = failure.retryable && i < AUTO_GRADE_RETRY_MS.length - 1;
-      await saveAutoGradeState(postId, failure, attempt, willRetry);
-      console.warn("auto_grade_retry_failed", postId, attempt, failure.code);
-      if (!willRetry) return;
-    }
-  }
-}
-
 async function signed(paths: string[]) {
   if (!paths.length) return {};
   const { data } = await db.storage.from("work").createSignedUrls(paths, 3600);
@@ -563,14 +451,16 @@ function reviewContext(post: any, board: any) {
     criteria: post.teacher?.assist?.ctx?.criteria || assignment.answerKey,
   });
 }
-async function claimReviewJob(post: any, board: any, retry = false, expectedKind?: "analysis" | "practice") {
-  const kind = claimableReviewJob(post, board, retry);
+// All entries acquire the same post lease. Explicit requests can target manual boards.
+type ReviewTrigger = "manual" | "batch" | "regrade" | "automatic";
+async function claimReviewJob(post: any, board: any, retry = false, expectedKind?: "analysis" | "practice", trigger?: ReviewTrigger) {
+  const kind = trigger ? "analysis" : claimableReviewJob(post, board, retry);
   if (!kind || (expectedKind && kind !== expectedKind)) return null;
   const v2 = v2EligibleBoard(board);
   const previous = post.teacher?.assist;
   const lease = crypto.randomUUID();
   const assist = reviewAudit({ ...previous, agentReview: {
-    ...pendingReviewJob(kind, v2), status: "running", lease, until: Date.now() + 180_000,
+    ...pendingReviewJob(kind, v2), ...(trigger ? { trigger } : {}), status: "running", lease, until: Date.now() + 180_000,
     draftId: previous?.a?.id || "",
     attempts: Number(previous?.agentReview?.attempts || 0) + 1,
     cycleAttempts: reviewCycleAttempts(previous?.agentReview) + 1,
@@ -586,14 +476,14 @@ async function finishReviewJob(post: any, board: any, lease: string, raw: any, m
   let a = assist.a;
   const at = Date.now();
   if (!failed && job.kind === "analysis") {
-    if (a) throw reviewConflict();
+    if (a && job.trigger !== "regrade") throw reviewConflict();
     const base = cleanAnalysis(raw);
     if (job.v2 && !base.feedback)
       throw new Fail("invalid_json", "AI chưa viết nhận xét nháp. Hãy thử lại.", 502);
     const maxScore = reviewMaxScore(board);
     const skill = multiSkill(reviewContext(post, board).subject);
     const checked = skill.id === "legacy" ? reviewScoreSuggestion(raw.suggestedScore, maxScore) : multiRubric(raw, maxScore);
-    const analysis = job.v2 ? {
+    const analysis = job.v2 || job.trigger ? {
       ...base, maxScore, suggestedScore: checked,
       scoreReason: skill.id === "legacy" ? str(raw.scoreReason, 1200) :
         str(checked === null ? "Chưa đủ căn cứ hoặc biểu điểm không khớp. " + (raw.scoreReason || "") :
@@ -609,8 +499,11 @@ async function finishReviewJob(post: any, board: any, lease: string, raw: any, m
   }
   return await writeReviewTeacher(post, { ...post.teacher, assist: reviewAudit({
     ...assist, ...(a ? { a } : {}),
+    ...(!failed && job.trigger === "regrade" && assist.a && assist.a.id !== a?.id
+      ? { history: [...(assist.history || []), assist.a].slice(-10) } : {}),
     agentReview: {
-      ...pendingReviewJob(job.kind, job.v2), status: failed ? "failed" : "ready",
+      ...pendingReviewJob(job.kind, job.v2), ...(job.trigger ? { trigger: job.trigger } : {}),
+      status: failed && !(job.trigger === "regrade" && assist.a) ? "failed" : "ready",
       attempts: Number(job.attempts || 1), cycleAttempts: reviewCycleAttempts(job), updatedAt: at,
       ...(failed ? { lastCode: failureCode || "worker_error",
         retryAt: ["rate_limited", "upstream_error", "worker_error", "empty_completion", "invalid_json"].includes(failureCode || "worker_error")
@@ -683,15 +576,18 @@ async function generateServerReviewPractice(post: any, board: any, retry = false
 }
 
 
-async function generateServerReviewAnalysis(post: any, board: any, retry = false) {
-  if (!v2EligibleBoard(board)) return false;
-  if (await reuseSavedReview(post, board)) return true;
+async function generateServerReviewAnalysis(post: any, board: any, retry = false, trigger?: ReviewTrigger) {
+  if (!trigger && !v2EligibleBoard(board)) return false;
+  if (trigger !== "regrade" && await reuseSavedReview(post, board)) return true;
   return await reviewCapacity(async () => {
-  const claimed = await claimReviewJob(post, board, retry, "analysis");
+  const claimed = await claimReviewJob(post, board, retry, "analysis", trigger);
   if (!claimed) return;
   try {
     const ctx = reviewContext(claimed.post, board);
-    const documents = await agentReviewMaterials(claimed.post);
+    const includeMedia = claimed.post.teacher?.assist?.media !== false;
+    const documents = await agentReviewMaterials(includeMedia ? claimed.post : {
+      ...claimed.post, body: claimed.post.body || ctx.transcript, images: [], attachments: []
+    });
     const reference = answerReference(claimed.post.teacher?.assist?.ctx);
     const max = reviewMaxScore(board);
     const prompt = REVIEW_RULES + multiRules(ctx.subject) + "\nLập bản nháp để giáo viên kiểm chứng và quyết định.\n" +
@@ -703,7 +599,7 @@ async function generateServerReviewAnalysis(post: any, board: any, retry = false
       "Chủ động tìm tối đa 6 lỗi có bằng chứng. Với mỗi lỗi, nêu giả thuyết nguyên nhân riêng, " +
       "một câu hỏi để giáo viên kiểm chứng và cách sửa. Nếu chưa thể nêu giả thuyết, ghi rõ chưa đủ căn cứ.\n" +
       "Các tệp đầu là bài làm của học sinh. " + answerImageRules(documents.media.length, reference.images.length) + "\n" +
-      assistData(ctx, [claimed.post.body, documents.text].filter(Boolean).join("\n\n"), documents.media.length,
+      assistData(ctx, [claimed.post.body, ctx.transcript, documents.text].filter(Boolean).join("\n\n"), documents.media.length,
         { attachmentWarnings: documents.warnings }) + "\n" +
       'Chỉ trả về JSON: {"summary":"Nhận định", "strengths":[], "limitations":[], "suggestedScore":null, "scoreReason":"Căn cứ đề xuất điểm", ' +
       '"feedback":"Nhận xét nháp", "errors":[{"title":"Lỗi", "skill":"Kỹ năng", ' +
@@ -711,14 +607,16 @@ async function generateServerReviewAnalysis(post: any, board: any, retry = false
       '"confidence":"low", "verificationQuestion":"Câu hỏi kiểm chứng", "remediation":"Hướng sửa"}]}' +
       (multiSkill(ctx.subject).id === "legacy" ? "" : '\nBổ sung du_can_cu (boolean), bang_diem (mảng {cau,diem,toi_da,ly_do}); tổng điểm tối đa khớp thang điểm, tổng điểm đạt khớp suggestedScore, từng điểm là bội số 0,25. Chỉ đặt du_can_cu=true khi đề, biểu điểm và bài làm đủ căn cứ; nếu không suggestedScore=null.');
     const raw = await reviewModel(prompt, [...documents.media, ...reference.images]);
-    await finishReviewJob(claimed.post, board, claimed.lease, raw,
+    const teacher = await finishReviewJob(claimed.post, board, claimed.lease, raw,
       (await config("gemini_model")) || "gemini-flash-latest");
+    if (trigger) return { teacher };
   } catch (e) {
-    if (e instanceof Fail && e.code === "stale_review") return;
+    if (e instanceof Fail && e.code === "stale_review") { if (trigger) throw e; return; }
     try {
       await finishReviewJob(claimed.post, board, claimed.lease, null, "", true,
         e instanceof Fail ? e.code : "worker_error");
     } catch { /* A newer teacher action or lease may supersede this job. */ }
+    if (trigger) throw e;
   }
   return true;
   });
@@ -824,7 +722,7 @@ async function handleAgentReviewQueue(body: any, u: Profile) {
 
 async function handleAgentReview(body: any, u: Profile) {
   const { data: post } = await db.from("posts").select("*").eq("id", str(body.post_id, 60)).maybeSingle();
-  if (!post || (post.owner !== u.id && u.role !== "admin") || post.by !== "hs")
+  if (!post || (post.owner !== u.id && u.role !== "admin") || !(post.by === "hs" || (post.by === "gv" && post.teacher?.postType === "student_work")))
     throw new Fail("forbidden", "Bạn không có quyền xử lý bài này.", 403);
   const { data: board } = await db.from("boards").select("*").eq("id", post.board_id).maybeSingle();
   if (!board || board.owner !== post.owner) throw reviewConflict();
@@ -856,14 +754,15 @@ async function handleAgentReview(body: any, u: Profile) {
       if (!job || (v2 && job.kind === "analysis")) throw reviewConflict();
       return { teacher: await finishReviewJob(post, board, str(body.lease, 60), body.result, str(body.model, 120), body.operation === "fail") };
     case "approve": {
+      if (assist?.agentReview?.status === "running" && assist.agentReview.until > Date.now()) throw reviewConflict();
       if (!assist?.agentReview || (assist.a?.revision || "") !== str(body.draft_revision, 80)) throw reviewConflict();
       const at = Date.now();
       const a = approveReviewDraft(assist.a, body, u, reviewMaxScore(board), at);
-      const hasPractice = confirmedPracticeInputs(a).length > 0;
+      const hasPractice = post.by === "hs" && confirmedPracticeInputs(a).length > 0;
       const v2Review = v2 || assist.agentReview.v2 === true;
       const teacher = await writeReviewTeacher(post, {
         ...post.teacher, score: a.review.score, note: a.review.feedback, approvedAt: at, by: u.id,
-        ...(v2Review ? { notePrivate: true } : {}),
+        ...(v2Review || assist.agentReview.trigger ? { notePrivate: true } : {}),
         assist: reviewAudit({ ...assist, a,
           agentReview: hasPractice ? pendingReviewJob("practice", v2Review)
             : { ...pendingReviewJob("analysis", v2Review), status: "ready" },
@@ -986,7 +885,7 @@ async function handle(req: Request) {
 
     case "ai_status": {
       needActive(me);
-      return { ready: !!(await config("gemini_key")), model: (await config("gemini_model")) || "gemini-flash-latest", appcheck_key: await config("appcheck_key"), appcheck_app_id: await config("appcheck_app_id") };
+      return { unifiedReview: 1, ready: !!(await config("gemini_key")), model: (await config("gemini_model")) || "gemini-flash-latest", appcheck_key: await config("appcheck_key"), appcheck_app_id: await config("appcheck_app_id") };
     }
     case "school_manager": return await handleSchoolManager(db, needActive(me), body, Fail);
     case "agent_review": return await handleAgentReview(body, needActive(me));
@@ -1197,38 +1096,18 @@ async function handle(req: Request) {
         }, "queued", "analysis", "student") } } : {}) };
       const { data: post, error } = await db.from("posts").insert(row).select("*").single();
       if (error) throw new Fail("server", error.message, 500);
-      let gradeError: string | null = null;
-      if (b.auto_grade && !v2EligibleBoard(b) && (imgs.length || text) && (await config("gemini_key"))) {
-        try {
-          Object.assign(post, await gradePost(post, b));
-          await saveAutoGradedReviewDraft(post, b);
-        } catch (e) {
-          const failure = gradeFailure(e);
-          const runtime = (globalThis as typeof globalThis & {
-            EdgeRuntime?: { waitUntil(task: Promise<unknown>): void }
-          }).EdgeRuntime;
-          const retrying = failure.retryable && typeof runtime?.waitUntil === "function";
-          await saveAutoGradeState(post.id, failure, 1, retrying);
-          gradeError = failure.message + (retrying
-            ? " Máy chủ đang tự thử lại; thầy cô sẽ kiểm tra kết quả."
-            : " Thầy cô có thể mở bài và chấm lại.");
-          console.warn("auto_grade_submission_failed", post.id, failure.code);
-          if (retrying) {
-            runtime!.waitUntil(retryAutoGrade(post.id, b.id, post.body, post.images || [])
-              .catch((error) => console.warn("auto_grade_retry_interrupted", post.id, gradeFailure(error).code)));
-          }
-        }
-      }
-      if (v2EligibleBoard(b)) {
+      if (b.auto_grade && !b.archived && !b.trashed) {
         const runtime = (globalThis as typeof globalThis & {
           EdgeRuntime?: { waitUntil(task: Promise<unknown>): void }
         }).EdgeRuntime;
         runtime?.waitUntil((async () => {
-          if (await config("gemini_key") && await schoolFeatureEnabled(db, b.id, "agentReview"))
-            await generateServerReviewAnalysis(post, b);
-        })().catch(() => {}));
+          if (!await config("gemini_key") || !await schoolFeatureEnabled(db, b.id, "agentReview")) return;
+          // Older boards retain their original auto_grade opt-in but also write only a draft.
+          if (!v2EligibleBoard(b)) await generateServerReviewAnalysis(post, b, false, "automatic");
+          else await generateServerReviewAnalysis(post, b);
+        })().catch(e => console.warn("review_submit", gradeFailure(e).code)));
       }
-      return { post: publicPost(post), urls: await signed([...paths,...attachments].map((p) => p.path)), gradeError };
+      return { post: publicPost(post), urls: await signed([...paths,...attachments].map((p) => p.path)), gradeError: null };
     }
     case "student_update": {
       const b = await boardByCode(body.code);
@@ -1296,42 +1175,34 @@ async function handle(req: Request) {
       if (paths.length) await db.storage.from("work").remove(paths);
       return { ok: true, id: removed.id };
     }
-    case "student_grade": {
-      const b = await boardByCode(body.code);
-      const token = str(body.token, 80);
-      const { data: post } = await db.from("posts").select("*").eq("id", str(body.post_id, 60)).eq("board_id", b.id).maybeSingle();
-      if (!post || token.length < 16 || post.student_token !== token) throw new Fail("not_found", "Không tìm thấy bài của em.", 404);
-      if (!b.auto_grade || v2EligibleBoard(b)) throw new Fail("forbidden", "Bài AgentReview V2 cần giáo viên xác minh trước khi duyệt.", 403);
-      if (post.ai || post.ai_at || post.teacher?.approvedAt || typeof post.teacher?.score === "number")
-        throw new Fail("graded_locked", "Bài đã chấm. Thầy cô sẽ duyệt hoặc chấm lại.", 409);
-      await gradePost(post, b);
-      // Grading is allowed for this student's own work, but drafts stay teacher-only.
-      return { post: publicPost({ ...post, ai_at: new Date().toISOString() }) };
-    }
-
-    case "grade": {
+    case "student_grade":
+    case "grade":
+      // Old tabs must refresh instead of writing a second, independent mark.
+      throw new Fail("client_update", "Hãy tải lại trang để dùng quy trình chấm mới.", 409);
+    case "grade_draft": {
       const u = needActive(me);
+      const trigger = body.trigger === "regrade" ? "regrade" : body.trigger === "batch" ? "batch" : "manual";
       const { data: post } = await db.from("posts").select("*").eq("id", str(body.post_id, 60)).maybeSingle();
-      if (!post) throw new Fail("not_found", "Không tìm thấy bài.", 404);
-      if (post.owner !== u.id && u.role !== "admin") throw new Fail("forbidden", "Bạn không có quyền chấm bài này.", 403);
-      const { data: b } = await db.from("boards").select("*").eq("id", post.board_id).single();
-      if (!b) throw new Fail("not_found", "Không tìm thấy lớp.", 404);
-      if (post.by === "gv") {
-        // Kiểm tra lại phía máy chủ, không dựa vào nút chấm AI trên giao diện.
-        const { data: ownerProfile } = await db.from("profiles").select("full_name").eq("id", b.owner).maybeSingle();
-        if (isTeacherAnnouncement(post, ownerProfile?.full_name || "")) {
-          throw new Fail("forbidden", "Bài giáo viên giao cho cả lớp không thuộc diện chấm điểm.", 403);
-        }
-      }
-      try {
-        return await gradePost(post, b);
-      } catch (e) {
-        // Preserve original error response to the teacher, and persist a safe
-        // diagnostic for the review queue if the submission is still ungraded.
-        if (!post.ai && !post.teacher?.approvedAt)
-          await saveAutoGradeState(post.id, gradeFailure(e), 1, false);
-        throw e;
-      }
+      if (!post || (post.owner !== u.id && u.role !== "admin"))
+        throw new Fail("forbidden", "Bạn không có quyền chấm bài này.", 403);
+      const { data: b } = await db.from("boards").select("*").eq("id", post.board_id).maybeSingle();
+      if (!b || b.owner !== post.owner || b.archived || b.trashed ||
+          !(post.by === "hs" || (post.by === "gv" && post.teacher?.postType === "student_work")))
+        throw new Fail("forbidden", "Chỉ chấm bài làm trong bảng đang hoạt động.", 403);
+      if (!await schoolFeatureEnabled(db, b.id, "agentReview"))
+        throw new Fail("school_agent_disabled", "Trường đã tắt tính năng chấm AI.", 403);
+      const t = post.teacher, a = t?.assist?.a, job = t?.assist?.agentReview;
+      if (t?.approvedAt || t?.score != null || a?.review?.status === "approved" || job?.kind === "practice")
+        return { state: "approved", teacher: t };
+      if (job?.status === "running" && job.until > Date.now()) return { state: "running", teacher: t };
+      const prior = a?.revision || a?.id || post.ai_at || "";
+      if (trigger === "regrade") {
+        if (!prior || body.expected !== prior) throw reviewConflict();
+      } else if (a || post.ai || post.ai_at) return { state: "ready", teacher: t };
+      if (!await config("gemini_key")) throw new Fail("no_ai", "Chưa cài Gemini chung.", 409);
+      const result = await generateServerReviewAnalysis(post, b, true, trigger);
+      if (!result || typeof result !== "object") throw new Fail("busy", "Máy chủ đang bận. Vui lòng thử lại.", 429);
+      return { state: "ready", teacher: result.teacher };
     }
     case "grade_demo": {
       needActive(me);
