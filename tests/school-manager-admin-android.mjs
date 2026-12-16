@@ -6,7 +6,7 @@ function fixtureSDK(ROLE) {
   const person={
     id:'00000000-0000-4000-8000-000000000099',
     email:'fixture@example.test',full_name:'Tài khoản kiểm thử',
-    school:'Trường thử nghiệm',subject:'Toán',role:ROLE,
+    school:'Trường thử nghiệm',subject:'Toán',role:ROLE==='manager'?'teacher':ROLE,
     status:'active',must_change:false,
   };
   const query=(table)=>{
@@ -15,7 +15,22 @@ function fixtureSDK(ROLE) {
       order(){return q},limit(){return q},
       async maybeSingle(){return {data:table==='profiles'?person:null,error:null}},
       async single(){return {data:table==='profiles'?person:null,error:null}},
-      async range(){return {data:table==='profiles'?[person]:[],error:null}},
+      async range(){
+        const rows={
+          profiles:[person],
+          boards: ROLE==='admin' ? [
+            {id:'a',name:'Bảng A',school:'Trường B',owner:person.id},
+            {id:'b',name:'Bảng B',school:'Trường A',owner:person.id},
+            {id:'c',name:'Bảng rời',school:'Trường A',owner:person.id}
+          ]:[],
+          posts: ROLE==='admin'?[
+            {id:'p1',board_id:'a',by:'hs'},
+            {id:'p2',board_id:'b',by:'hs',ai:{score:5}},
+            {id:'p3',board_id:'c',by:'hs',teacher:{score:0}},
+          ]:[]
+        };
+        return {data:rows[table]||[],error:null};
+      },
       then(resolve){resolve({data:[],error:null})},
     };
     return q;
@@ -50,7 +65,14 @@ function setupNetwork(page,role){
       const body=JSON.parse(route.request().postData()||'{}');
       let output={};
       if(body.action==='school_manager'&&body.operation==='overview'){
-        output={platformAdmin:role==='admin',schools:[],members:[],boards:[],
+        const schools=[{id:'s1',name:'Trường A',code:'AAA',status:'active',policy:{}},
+          {id:'s2',name:'Trường B',code:'BBB',status:'active',policy:{agentReview:false}}];
+        const links=[{schoolId:'s1',boardId:'a',name:'Bảng A',submissions:1,reviewed:0},
+          {schoolId:'s2',boardId:'b',name:'Bảng B',submissions:1,reviewed:0}];
+        output={platformAdmin:role==='admin',schools:role==='admin'?schools:schools.slice(0,1),
+          members:role==='admin'?[]:[{schoolId:'s1',userId:'00000000-0000-4000-8000-000000000099',
+            memberRole:role,full_name:'Giáo viên thử',status:'active'}],
+          boards:role==='admin'?links:role==='manager'?links.slice(0,1):[],
           audit:[],availableTeachers:[],availableBoards:[],
           directory:role==='admin'?[{
             key:'TH&THCS NA RI 1',name:'Trường TH&THCS Na Rì 1',
@@ -79,18 +101,9 @@ async function app(page,role){
   assert.deepEqual(errors,[],'JavaScript runtime errors '+role+': '+errors.join(';\n'));
   return errors;
 }
-async function openManager(page,selector){
-  const button=page.locator(selector).first();
-  assert.equal(await button.isVisible(),true,selector+' is hidden');
-  await button.click({timeout:10000});
-  const dialog=page.getByRole('dialog',{name:/SchoolManager/i});
-  await dialog.waitFor({state:'visible',timeout:10000});
-  await dialog.getByText('Trung tâm quản lý trường, giáo viên').waitFor({state:'visible',timeout:10000});
-  await dialog.getByRole('button',{name:/Thêm trường mới/}).waitFor({state:'visible',timeout:10000});
-  await dialog.getByText('Danh bạ trường học · Đồng bộ từ dữ liệu hiện có').waitFor({state:'visible',timeout:10000});
-  await dialog.getByRole('button',{name:'Đóng'}).first().click();
-  await dialog.waitFor({state:'detached',timeout:10000});
-}
+const tab=(page,name)=>page.locator('.hub-tabs').getByRole('button',{name,exact:true}).click();
+const scope=page=>page.getByRole('combobox',{name:'Phạm vi quản lý'});
+const counts=async page=>page.locator('.hub-stats strong').allTextContents();
 const browser=await chromium.launch({headless:true});
 try{
   for(const [name,width,height] of [
@@ -100,10 +113,10 @@ try{
     const page=await browser.newPage({viewport:{width,height},isMobile:false,
       deviceScaleFactor:width<500?2:1});
     const errors=await app(page,'admin');
-    const home=page.locator('#view .adm-header-actions [data-act="school-manager"], #view .admin-school-entry').first();
-    assert.equal(await home.count(),1,'Admin home CTA missing');
-    assert.equal(await home.isVisible(),true,'Admin home CTA invisible');
-    assert.equal(await page.locator('#side .admin-school-nav').count(),1);
+    const home=scope(page);
+    await home.waitFor();
+    assert.equal(await home.inputValue(),'');
+    assert.deepEqual(await counts(page),['2','0','3','1','1','1']);
     let bounds=null;
     for(let attempt=0;attempt<5&&!bounds;attempt++){
       await home.waitFor({state:'visible',timeout:5000});
@@ -126,26 +139,55 @@ try{
     });
     assert.ok(widthInfo.scrollWidth<=widthInfo.window+4,
       'Horizontal overflow '+name+' '+JSON.stringify(widthInfo));
-    await openManager(page,'#view .adm-header-actions [data-act="school-manager"], #view .admin-school-entry');
-    console.log('PASS admin home CTA and SchoolManager dialog',name);
-    await page.locator('#side [data-tab="members"]').click();
+    await tab(page,'Trường học');
+    await page.locator('#sm-show-create').waitFor();
+    assert.equal(await page.getByRole('dialog',{name:/SchoolManager/}).count(),0);
+    await page.locator('.hub-more summary').first().click();
+    await page.locator('#sm-live-directory').waitFor();
+    await tab(page,'Giáo viên');
     await page.locator('#mb-list').waitFor();
-    assert.equal(await page.locator('#view .admin-school-entry').count(),1);
-    await openManager(page,'#view .admin-school-entry');
-    console.log('PASS admin members CTA',name);
-    await openManager(page,'#side .admin-school-nav');
+    await home.selectOption('s1');
+    assert.equal(await page.locator('#mb-list').count(),0);
+    await page.locator('#sm-add-member').waitFor();
+    assert.deepEqual(await counts(page),['1','0','1','1','0','0']);
+    await tab(page,'Bảng học tập');
+    await page.locator('#adm-results [data-admin-id="a"]').waitFor();
+    assert.equal(await page.locator('#adm-results [data-admin-id="b"]').count(),0);
+    await home.selectOption('s2');
+    assert.deepEqual(await counts(page),['1','0','1','0','1','0']);
+    await tab(page,'Cài đặt');
+    assert.equal(await page.locator('[data-sm-agent="agentReview"]').isChecked(),false);
+    assert.equal(await page.locator('#hub-body [data-act="ai-settings"]').count(),0);
+    await home.selectOption('none');
+    assert.deepEqual(await counts(page),['0','0','1','0','0','1']);
+    await tab(page,'Báo cáo');
+    assert.match(await page.locator('#hub-body').innerText(),/Bảng rời/);
+    await home.selectOption('');
+    assert.deepEqual(await counts(page),['2','0','3','1','1','1']);
     assert.deepEqual(errors,[]);
-    console.log('PASS navigation CTA and responsive layout',name);
+    console.log('PASS scoped admin console',name);
     await page.close();
   }
-  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2});
-  await app(page,'teacher');
-  assert.equal(await page.locator('#view .admin-school-entry').count(),0);
-  assert.equal(await page.locator('#side .admin-school-nav').count(),0);
-  assert.equal(await page.locator('#side [data-tab="members"]').count(),0);
-  console.log('PASS teacher cannot see admin-only SchoolManager shortcuts');
-  await page.close();
+  for(const role of ['teacher','manager']){
+    const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2});
+    const errors=await app(page,role);
+    assert.equal(await page.locator('.admin-console').count(),0);
+    await page.locator('#side [data-act="school-manager"]').click();
+    await scope(page).waitFor();
+    assert.equal(await scope(page).locator('option').count(),1);
+    assert.equal(await scope(page).inputValue(),'s1');
+    await tab(page,'Cài đặt');
+    assert.equal(await page.locator('#sm-save-policy').count(),role==='manager'?1:0);
+    assert.equal(await page.locator('#hub-body [data-act="ai-settings"]').count(),0);
+    if(role==='manager'){
+      await tab(page,'Giáo viên');
+      await page.locator('#sm-add-member').waitFor();
+      assert.equal(await page.locator('#sm-member-role,[data-sm-role]').count(),0);
+    }else assert.equal(await page.locator('.hub-stats').count(),0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
 }finally{
   await browser.close();
 }
-console.log('ADMIN SCHOOLMANAGER ANDROID TESTS PASS');
+console.log('ADMIN CENTER ANDROID TESTS PASS');
