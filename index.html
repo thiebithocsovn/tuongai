@@ -2751,12 +2751,8 @@ body.dashboard-drag-active #grid .bcard:hover{transform:none!important}
 </style>
 
 <style>
-/* SchoolManager: main admin entry stays reachable on Android without scrolling to the account menu. */
 .admin-main-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;max-width:100%}
 .admin-main-actions .btn{min-height:42px}
-.admin-school-entry{font-weight:700}
-.nav .admin-school-nav{font-weight:700;color:var(--blue);background:var(--active)}
-.nav .admin-school-nav:hover,.nav .admin-school-nav:focus-visible{background:var(--soft-h);outline-offset:2px}
 /* The shared .view>* width rule must not enlarge visually-hidden status messages on tablets. */
 .view > p.sr{width:1px;height:1px;margin:0}
 @media(max-width:1100px){
@@ -2767,7 +2763,6 @@ body.dashboard-drag-active #grid .bcard:hover{transform:none!important}
   .hero.admin-hero{flex-wrap:wrap;align-items:stretch}
   .hero.admin-hero .admin-main-actions{width:100%;justify-content:flex-start}
   .admin-main-actions .btn{max-width:100%;white-space:normal}
-  .nav .admin-school-nav{position:sticky;right:0;z-index:1;flex:none;border:1px solid var(--accent-line);box-shadow:-4px 0 10px var(--side)}
 }
 @media(max-width:420px){
   .hero.admin-hero .admin-main-actions .btn{font-size:14px}
@@ -2837,8 +2832,8 @@ body.dashboard-drag-active #grid .bcard:hover{transform:none!important}
   .app.board-open .btop-nav .board-owner-compact .bcount{font-size:10.5px}
 }
 </style>
-<link rel="stylesheet" href="./admin-console.css?v=20261118a">
-<script src="./admin-console.js?v=20261118a"></script>
+<link rel="stylesheet" href="./admin-console.css?v=20261216hub1">
+<script src="./admin-console.js?v=20261216hub1"></script>
 </head>
 <body>
 <section id="auth" class="auth" aria-label="Đăng nhập Tường học tập AI - Truy gốc lỗi">
@@ -3006,7 +3001,7 @@ body.dashboard-drag-active #grid .bcard:hover{transform:none!important}
 <script defer src="./class-report.js?v=cr-20261110a"></script>
 <script defer src="./class-report-ui.js?v=cr-20261110a"></script>
 <script defer src="./school-directory-ui.js?v=smd-20261119b"></script>
-<script defer src="./school-manager-ui.js?v=sm-20261119c"></script>
+<script defer src="./school-manager-ui.js?v=sm-20261119c-hub1"></script>
 <script>
 (() => {
 'use strict';
@@ -4656,6 +4651,8 @@ function enterApp(id, fresh) {
   if (fresh) window.scrollTo(0, 0);
 }
 async function logout() {
+  window.TuongAiAdminConsole?.clear();
+  S.memberSel.clear(); S.memberQ=''; S.memberFilter='all';
   const wasGuest = !!(S.guest && S.guest.id === S.meId);
   SS.del(K_GUEST); LS.del(K_GUEST); S.guest = null;
   if (!wasGuest && CAP.sb) {
@@ -4863,7 +4860,7 @@ function renderSide() {
   const me = ME(); if (!me) return;
   const gv = me.role === 'gv';
   const navs = gv
-    ? [['mine', 'grid', me.isAdmin ? 'Bảng toàn hệ thống' : 'Bảng của tôi'], ['starred', 'star', 'Đã đánh dấu'], ['archived', 'archive', 'Đã lưu trữ'], ['trash', 'trash', 'Thùng rác'], ...(me.isAdmin ? [['members', 'users', 'Thành viên']] : [])]
+    ? [['mine', 'grid', me.isAdmin ? 'Trung tâm điều hành' : 'Bảng của tôi'], ['starred', 'star', 'Đã đánh dấu'], ['archived', 'archive', 'Đã lưu trữ'], ['trash', 'trash', 'Thùng rác']]
     : [['classes', 'grid', 'Lớp của em'], ['mywork', 'book', 'Bài em đã nộp']];
   const roleLine = me.isAdmin ? 'Quản trị toàn hệ thống' : gv ? 'Không gian giáo viên' : me.className ? 'Học sinh lớp ' + me.className : 'Học sinh';
   const av = gv ? myAvatar(me) : avatar(me);
@@ -4871,7 +4868,7 @@ function renderSide() {
     <div class="side-head"><button class="brand" data-act="tab" data-tab="${gv ? 'mine' : 'classes'}" aria-label="Về trang chính">${OWL}<span><b class="brand-wordmark" aria-label="Tường học tập AI - Truy gốc lỗi"><span class="brand-primaryline"><span class="brand-core">Tường học tập</span><span class="brand-ai">AI</span></span><span class="brand-featureline"><span class="brand-spark" aria-hidden="true">✦</span>Truy gốc lỗi</span></b><small class="brand-en" lang="en">Learning Wall AI – Error Root Tracer</small></span></button></div>
     <button class="icon-btn m-only acct-m" data-act="me-menu-top" aria-label="Tài khoản" title="Tài khoản">${av}</button>
     ${gv ? `<button class="btn create" data-act="new-board">${ic('plus')}Tạo bảng mới</button>` : ''}
-    <nav class="nav" aria-label="Danh mục bảng">${navs.map(([k, i, t]) => `<button data-act="tab" data-tab="${k}">${ic(i)}<span>${t}</span><span class="n" data-count="${k}"></span></button>`).join('')}${me.isAdmin ? `<button type="button" class="admin-school-nav" data-act="school-manager" aria-label="Quản lý trường SchoolManager">${ic('users')}<span>Quản lý trường</span></button>` : ''}</nav>
+    <nav class="nav" aria-label="Danh mục bảng">${navs.map(([k, i, t]) => `<button data-act="tab" data-tab="${k}">${ic(i)}<span>${t}</span><span class="n" data-count="${k}"></span></button>`).join('')}${gv && !me.isAdmin && !S.guest ? `<button type="button" data-act="school-manager" data-tab="school">${ic('users')}<span>Nhà trường</span></button>` : ''}</nav>
     <section class="traffic-panel" aria-label="Thống kê truy cập Tường học tập AI">
       <div class="traffic-head"><span class="traffic-title">HOẠT ĐỘNG HỆ THỐNG</span><span class="traffic-live off" data-traffic-live>● ĐANG KẾT NỐI</span></div>
       <div class="traffic-grid">
@@ -4916,7 +4913,6 @@ function render() {
   const openPop = $('.acct .pop');
   if (board) renderBoard(board);
   else if (S.view.tab === 'mywork') renderMyWork();
-  else if (S.view.tab === 'members') renderMembers();
   else renderHome();
   if (openPop && !openPop.isConnected) $('.acct')?.appendChild(openPop);
   updateFoot();
@@ -5103,10 +5099,10 @@ const TAB_TITLE = { mine: 'Bảng của tôi', starred: 'Bảng đã đánh dấ
 let homeKey = '';
 function renderHome() {
   const me = ME(); const tab = S.view.tab; const gv = me.role === 'gv';
-  // The school/teacher/student screens retain their existing implementation.
-  if (me.isAdmin && tab === 'mine' && !S.view.owner &&
+  if (((me.isAdmin && tab === 'mine' && !S.view.owner) || (gv && tab === 'school')) &&
       window.TuongAiAdminConsole?.render({
-        S, ME, isAdmin, visibleBoards, status, ownerLabel, boardGrade, acctChip, ic, esc
+        S, ME, isAdmin, visibleBoards, status, ownerLabel, boardGrade, acctChip, ic, esc,
+        api, toast, renderSoon, renderMembers, refreshMembers, drawMembers
       })) {
     homeKey = '';
     return;
@@ -5123,7 +5119,7 @@ function renderHome() {
       ${me.mustChange ? `<div class="warnline row-between"><span>Tài khoản đang dùng mật khẩu mặc định. Hãy đổi để bảo vệ quyền quản trị.</span><button class="btn btn-sm btn-navy" data-act="change-pw">${ic('key', 'ic-sm')}Đổi mật khẩu</button></div>` : ''}
       <section class="hero${me.isAdmin ? ' admin-hero' : ''}">
         <div><p class="eyebrow">Mỗi ý tưởng đều có một chỗ</p><div class="hline"><h1>${esc(title)}</h1>${headingArt()}</div><p class="lede">${lede}</p></div>
-        ${gv ? `<div class="admin-main-actions">${me.isAdmin ? `<button type="button" class="btn btn-soft admin-school-entry" data-act="school-manager">${ic('users')}Quản lý trường</button>` : ''}<button class="btn btn-navy" data-act="new-board">${ic('plus')}Tạo bảng</button></div>` : ''}
+        ${gv ? `<div class="admin-main-actions"><button class="btn btn-navy" data-act="new-board">${ic('plus')}Tạo bảng</button></div>` : ''}
       </section>
       <div class="summary" id="summary"></div>
       ${S.view.owner ? `<div class="info-line row-between"><span>Đang xem bảng của một giáo viên. Bạn sửa và chấm được như chủ bảng.</span><button class="btn btn-sm btn-ghost" data-act="clear-owner">${ic('x', 'ic-sm')}Bỏ lọc</button></div>` : ''}
@@ -6306,6 +6302,7 @@ function confirmBox(title, text, okLabel, danger) {
 /* ---------- tạo / sửa bảng ---------- */
 function boardForm(b) {
   const isNew = !b;
+  const targetSchool = isNew && isAdmin() ? window.TuongAiAdminConsole?.selectedSchool() : null;
   const me = ME();
   const d = b || { name: '', cover: COVER_KEYS[S.boards.size % COVER_KEYS.length], layout: 'tuong', columns: [], assignment: { maxScore: 10 }, autoGrade: true, private: true, pinned: false };
   const a = d.assignment || {};
@@ -6330,6 +6327,7 @@ function boardForm(b) {
     title: isNew ? 'Tạo bảng học tập' : 'Cài đặt bảng',
     cls: 'board-create',
     body: `<form class="modal-b" id="bf" novalidate>
+      ${targetSchool ? `<p class="meta">Bảng mới sẽ được liên kết với <b>${esc(targetSchool.name)}</b> (${esc(targetSchool.code)}).</p>` : ''}
       <label class="fld"><span>Tên bảng</span><input id="bf-name" maxlength="180" value="${esc(d.name)}" placeholder="Ví dụ: Góc sáng tạo lớp 8A" required></label>
       <label class="fld"><span>Môn học / Skill AI</span><input id="bf-subject" list="bf-subject-options" maxlength="120" value="${esc(d.subject || (isNew ? me.subject || '' : ''))}" placeholder="Chọn hoặc nhập môn học"><datalist id="bf-subject-options"><option value="Toán"><option value="Ngữ văn"><option value="Tiếng Việt"><option value="Tiếng Anh"><option value="Tin học"><option value="Khoa học tự nhiên"><option value="Vật lí"><option value="Hóa học"><option value="Sinh học"><option value="Lịch sử"><option value="Địa lí"><option value="Lịch sử và Địa lí"><option value="GDCD"><option value="Công nghệ"><option value="Âm nhạc"><option value="Mĩ thuật"><option value="GDTC"><option value="HĐTN"></datalist><small id="bf-skill-hint" class="meta"></small></label>
       <label class="fld"><span>Khối / lớp</span><input id="bf-grade" maxlength="80" value="${esc(d.grade || '')}" placeholder="Ví dụ: 8A4"></label>
@@ -6425,7 +6423,7 @@ function boardForm(b) {
     const base = b || { id: uuid(), code: newCode(), ownerAcc: S.meId, createdAt: now(), starred: false, archived: false, trashed: false };
     const nb = {
       ...base, name, cover: d.cover, layout,
-      school: d.school || me.school || '', subject: $('#bf-subject', el).value.trim(), grade: $('#bf-grade', el).value.trim(),
+      school: targetSchool?.name || d.school || me.school || '', subject: $('#bf-subject', el).value.trim(), grade: $('#bf-grade', el).value.trim(),
       columns: b ? (b.columns || []) : (layout === 'cot' ? [{ id: uid('c'), name: 'Bài nộp' }] : []),
       assignment: { ...a, description: $('#bf-desc', el).value.trim(), icon: savedSymbol, bg, bgColor, bgImage, maxScore: a.maxScore || 10,
         studentView: { showFeedback: $('#bf-feedback', el).checked, showSimilar: $('#bf-similar', el).checked },
@@ -6435,11 +6433,17 @@ function boardForm(b) {
       archived: $('#bf-arch', el) ? $('#bf-arch', el).checked : !!d.archived
     };
     const button = $('#bf-save', el); button.disabled = true;
-    const ok = await saveBoard(nb); button.disabled = false;
-    if (!ok) return;
+    const ok = await saveBoard(nb);
+    if (!ok) { button.disabled = false; return; }
+    let linkError = '';
+    if (targetSchool && me.id === S.meId) {
+      try { await api('school_manager',{operation:'link_board',school_id:targetSchool.id,board_id:nb.id}); }
+      catch (e) { linkError = 'Đã tạo bảng nhưng chưa liên kết được với trường. ' + (e.message || 'Hãy kiểm tra liên kết trong mục Trường học.'); }
+    }
+    if (isNew && isAdmin()) window.TuongAiAdminConsole?.invalidate();
     m.close();
     S.dirOverrides.delete(nb.id);
-    if (isNew) { S.view = { name: 'board', boardId: nb.id, tab: S.view.tab, q: '' }; render(); toast('Đã tạo bảng. Mã lớp cho học sinh: ' + nb.code); }
+    if (isNew) { S.view = { name: 'board', boardId: nb.id, tab: S.view.tab, q: '' }; render(); toast(linkError || ('Đã tạo bảng. Mã lớp cho học sinh: ' + nb.code)); }
     else toast('Đã lưu bảng.');
   };
 }
@@ -9213,25 +9217,23 @@ async function openApprovalMailSetup() {
 const STATUS_LABEL = { pending: 'Chờ duyệt', active: 'Đang hoạt động', locked: 'Đã khóa' };
 async function refreshMembers(loud) {
   if (!isAdmin()) return;
+  const meId = S.meId;
   try {
     const r = await api('admin_list');
+    if (meId !== S.meId || !isAdmin()) return;
     S.memberList = r.members || [];
     S.mailConfigured = !!r.approval_email_ready;
     S.memberList.forEach((m) => S.members.set(m.id, m));
   } catch (e) { if (loud) toast(aiMsg(e)); }
   updateNavCounts();
-  if (S.view.tab === 'members' && S.view.name === 'home') drawMembers();
+  if (S.view.name === 'home' && S.view.tab === 'mine' && !S.view.owner) renderSoon();
 }
-function renderMembers() {
-  homeKey = '';
-  const v = $('#view');
-  if (!$('#mb-list')) {
+function renderMembers(v) {
+  if (!isAdmin()) return;
+  if (!v.querySelector('#mb-list')) {
     v.innerHTML = `
-      <div class="crumbs"><nav><span>Không gian làm việc</span><span>/</span><span class="cur">Thành viên</span></nav><div class="crumbs-r"><span class="pill">${ic('shield', 'ic-sm')}Chỉ Quản trị</span>${acctChip()}</div></div>
-      <section class="hero admin-hero">
-        <div><p class="eyebrow">Quản trị hệ thống</p><h1>Thành viên</h1><p class="lede">Thêm, sửa, khóa hoặc xóa tài khoản giáo viên; duyệt người mới đăng ký và đặt lại mật khẩu. Mỗi giáo viên chỉ thấy dữ liệu của mình; Quản trị thấy tất cả.</p></div>
-        <div class="row-gap admin-main-actions"><button type="button" class="btn btn-soft admin-school-entry" data-act="school-manager">${ic('users')}Quản lý trường</button><button class="btn btn-ghost" data-act="mb-mail-setup">✉ Cấu hình Gmail</button><button class="btn btn-ghost" data-act="ai-settings">${ic('gear')}Cài đặt hệ thống</button><button class="btn btn-brand" data-act="mb-create">${ic('plus')}Thêm thành viên</button></div>
-      </section>
+      <div class="hub-split"><h3>Tài khoản giáo viên và quản trị viên</h3>
+        <button class="btn btn-navy" data-act="mb-create">${ic('plus')} Thêm thành viên</button></div>
       <div class="summary" id="mb-sum"></div>
       <div class="toolbar">
         <label class="search">${ic('search')}<span class="sr">Tìm thành viên</span><input id="mb-q" type="search" placeholder="Tìm theo họ tên, email, đơn vị công tác..." value="${esc(S.memberQ)}"></label>
@@ -9634,17 +9636,16 @@ async function schoolManagerFeatureAllowed(board,feature) {
   }
 }
 function openSchoolManager() {
-  if(!isGV() || S.guest)return toast('Chỉ giáo viên đã đăng nhập được mở SchoolManager.');
-  const ui=window.TuongAiSchoolManagerUI;
-  if(!ui)return toast('Chưa tải được SchoolManager. Hãy nhấn Ctrl + F5.');
-  ui.open({api,openModal,toast,esc,myId:()=>S.meId});
+  if (!isGV() || S.guest) return;
+  S.view = { name:'home', tab:isAdmin()?'mine':'school', q:'', owner:null };
+  homeKey = ''; render(); window.scrollTo(0,0);
 }
 
 function meMenu(anchor) {
   const old = $('.pop'); if (old) { old.remove(); return; }
   const me = ME(); if (!me) return;
   const pop = document.createElement('div'); pop.className = 'pop'; pop.setAttribute('role', 'menu');
-  pop.innerHTML = `${!me.guest ? `<button role="menuitem" data-act="change-avatar">${ic('camera')}Đổi ảnh đại diện</button><button role="menuitem" data-act="change-pw">${ic('key')}Đổi mật khẩu</button>` : ''}${isGV() ? `<button role="menuitem" data-act="agent-queue">${ic('inbox')}Hàng chờ chấm AI</button><button role="menuitem" data-act="school-manager">${ic('users')}SchoolManager · Quản lý trường</button><button role="menuitem" data-act="ai-connect">${ic('spark')}Kết nối AI chấm bài</button>` : ''}${isAdmin() ? `<button role="menuitem" data-act="tab" data-tab="members">${ic('users')}Thành viên</button><button role="menuitem" data-act="ai-settings">${ic('gear')}Cài đặt hệ thống</button>` : ''}${isGV() && demoHidden() ? `<button role="menuitem" data-act="show-demo">${ic('book')}Hiện lại bảng mẫu</button>` : ''}<button role="menuitem" data-act="help">${ic('msg')}Hướng dẫn nhanh</button><button role="menuitem" data-act="logout">${ic('logout')}${me.guest ? 'Thoát lớp' : 'Đăng xuất'}</button>`;
+  pop.innerHTML = `${!me.guest ? `<button role="menuitem" data-act="change-avatar">${ic('camera')}Đổi ảnh đại diện</button><button role="menuitem" data-act="change-pw">${ic('key')}Đổi mật khẩu</button>` : ''}${isGV() ? `<button role="menuitem" data-act="agent-queue">${ic('inbox')}Hàng chờ chấm AI</button>${!isAdmin() && !S.guest ? `<button role="menuitem" data-act="school-manager">${ic('users')} Nhà trường</button>` : ''}<button role="menuitem" data-act="ai-connect">${ic('spark')}Kết nối AI chấm bài</button>` : ''}${isAdmin() ? `<button role="menuitem" data-act="tab" data-tab="mine">${ic('grid')}Trung tâm điều hành</button>` : ''}${isGV() && demoHidden() ? `<button role="menuitem" data-act="show-demo">${ic('book')}Hiện lại bảng mẫu</button>` : ''}<button role="menuitem" data-act="help">${ic('msg')}Hướng dẫn nhanh</button><button role="menuitem" data-act="logout">${ic('logout')}${me.guest ? 'Thoát lớp' : 'Đăng xuất'}</button>`;
   if (anchor === 'top') { pop.style.cssText = 'position:fixed;z-index:70;top:calc(56px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));left:auto;bottom:auto;width:230px'; document.body.appendChild(pop); }
   else $('.me').appendChild(pop);
 }
@@ -9677,7 +9678,7 @@ document.addEventListener('click', async (e) => {
   const closeDrawer = () => { $('#app').classList.remove('drawer'); $('#scrim').hidden = true; };
   switch (act) {
     case 'drawer': $('#app').classList.add('drawer'); $('#scrim').hidden = false; break;
-    case 'tab': $('.pop')?.remove(); S.view = { name: 'home', tab: t.dataset.tab, q: '', owner: null }; homeKey = ''; closeDrawer(); render(); window.scrollTo(0, 0); if (t.dataset.tab === 'members') refreshMembers(true); break;
+    case 'tab': $('.pop')?.remove(); S.view = { name: 'home', tab: t.dataset.tab, q: '', owner: null }; homeKey = ''; closeDrawer(); render(); window.scrollTo(0, 0); break;
     case 'clear-owner': S.view = { name: 'home', tab: 'mine', q: '', owner: null }; homeKey = ''; render(); break;
     case 'mb-filter': S.memberFilter = t.dataset.v; drawMembers(); break;
     case 'mb-mail-setup': openApprovalMailSetup(); break;
