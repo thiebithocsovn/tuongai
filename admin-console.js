@@ -51,7 +51,7 @@
       last: numeric(b.updatedAt) || numeric(b.createdAt)
     }]));
     for (const post of context.S.posts.values()) {
-      if (!ids.has(post.boardId)) continue;
+      if (!ids.has(post.boardId) || (window.TuongLearning&&!window.TuongLearning.work(post))) continue;
       const entry = data.get(post.boardId);
       if (!entry) continue;
       entry.count++;
@@ -136,7 +136,7 @@
       '<td class="adm-muted">' + safe(formatDate(r.last)) + '</td><td>' + actions(r) + '</td></tr>';
   }
   function table(list) {
-    return '<div class="adm-table-scroll"><table class="adm-table"><thead><tr><th scope="col">Tên bảng</th><th scope="col">Trường / khối</th><th scope="col">Giáo viên</th><th scope="col">Bài đăng</th><th scope="col">Chờ chấm</th><th scope="col">Hoạt động</th><th scope="col">Thao tác</th></tr></thead><tbody>' +
+    return '<div class="adm-table-scroll"><table class="adm-table"><thead><tr><th scope="col">Tên bảng</th><th scope="col">Trường / khối</th><th scope="col">Giáo viên</th><th scope="col">Bài làm</th><th scope="col">Chờ chấm</th><th scope="col">Hoạt động</th><th scope="col">Thao tác</th></tr></thead><tbody>' +
       list.map(tr).join('') + '</tbody></table></div>';
   }
   function card(r) {
@@ -305,7 +305,7 @@
   }
   const tabs=[
     ['home','Tổng quan','grid'],['schools','Trường học','book'],['teachers','Giáo viên','users'],
-    ['boards','Bảng học tập','wall'],['reports','Báo cáo','chart'],['settings','Cài đặt','gear']
+    ['boards','Lớp học','wall'],['reports','Báo cáo','chart'],['settings','Cài đặt','gear']
   ];
   function jump(tab,label,scope,quick='') {
     return `<button type="button" class="hub-link" data-jump="${tab}" data-scope="${safe(scope)}" data-quick="${quick}">${safe(label)}<span aria-hidden="true"> →</span></button>`;
@@ -342,7 +342,7 @@
         `<tr><td>${safe(b.name)}</td><td>${safe(b.subject)}</td><td>${fmt(b.submissions)}</td><td>${fmt(b.reviewed)}</td></tr>`).join(''));
     }
     const items=x.scope ? rows : m.units;
-    return tableFor([x.scope?'Bảng học tập':'Trường học',x.scope?'Giáo viên':'Số bảng','Bài đăng','Chờ chấm','AI đã chấm','Đã duyệt'],
+    return tableFor([x.scope?'Bảng học tập':'Trường học',x.scope?'Giáo viên':'Số bảng','Bài làm','Chờ chấm','AI đã chấm','Đã duyệt'],
       items.map(r=>`<tr><td>${x.scope?safe(r.name):jump('reports',r.name,r.id)}</td><td>${x.scope?safe(r.teacher):fmt(r.boards)}</td><td>${fmt(x.scope?r.count:r.posts)}</td><td>${fmt(r.pending)}</td><td>${fmt(r.graded)}</td><td>${fmt(r.approved)}</td></tr>`).join(''));
   }
   function overview(x,m) {
@@ -392,11 +392,13 @@
     const admin=x.admin,school=m.school,unassigned=x.scope==='none';
     const items=tabs.filter(([id])=>{
       if(id==='schools')return admin;
-      if(id==='settings')return !unassigned;
+      if(id==='boards')return !admin;
+      if(id==='settings')return admin&&!unassigned;
       return admin||m.leader;
     });
-    if (!items.some(([id])=>id===x.tab)) x.tab=items[0][0];
-    const label=items.find(([id])=>id===x.tab)[1];
+    const activeTab=admin&&x.tab==='boards'?'schools':!admin&&x.tab==='settings'?'home':x.tab;
+    if (!items.some(([id])=>id===activeTab)) x.tab=items[0][0];
+    const label=items.find(([id])=>id===activeTab)?.[1]||'Tổng quan';
     const allowedCreate=admin&&(!school||school.status==='active');
     const pick=(id,name)=>`<option value="${safe(id)}"${id===x.scope?' selected':''}>${safe(name)}</option>`;
     const choices=(admin?pick('','Toàn hệ thống'):'')+d.schools.map(s=>pick(s.id,s.name+' · '+s.code)).join('')+(admin?pick('none','Chưa liên kết'):'');
@@ -421,7 +423,7 @@
         ${allowedCreate?`<button type="button" class="btn btn-navy" data-act="new-board">${c.ic('plus')} Tạo bảng</button>`:(!admin?'<button class="btn btn-soft" data-act="tab" data-tab="mine">Bảng của tôi</button>':'')}</div>
       </header>
       ${admin||m.leader?cards(x,m):''}
-      <nav class="hub-tabs" aria-label="Điều hành">${items.map(([id,name,icon])=>`<button type="button" data-jump="${id}" data-scope="${safe(x.scope)}"${id===x.tab?' aria-current="page"':''}>${c.ic(icon,'ic-sm')}${name}</button>`).join('')}</nav>
+      <nav class="hub-tabs" aria-label="Điều hành">${items.map(([id,name,icon])=>`<button type="button" data-jump="${id}" data-scope="${safe(x.scope)}"${id===activeTab?' aria-current="page"':''}>${c.ic(icon,'ic-sm')}${admin&&id==='teachers'?'Tài khoản':name}</button>`).join('')}</nav>
       <div id="hub-body" aria-label="${label}" role="region"></div></div>`;
     const host=root.querySelector('.admin-console'),body=root.querySelector('#hub-body');
     host.addEventListener('click',event=>{
@@ -446,9 +448,12 @@
       window.TuongAiSchoolManagerUI.mount({panel:el,state:d,section,selected:x.scope,esc:c.esc,toast:c.toast,
         myId:()=>x.id,manage:id=>change(x,id,'home'),run:(...a)=>run(x,...a),...extra});
     };
-    if (x.tab==='home') panel().innerHTML=overview(x,m);
+    if (x.tab==='home') {
+      panel().innerHTML=overview(x,m);
+      if(!admin&&school&&m.leader)panel().insertAdjacentHTML('beforeend',jump('settings','Cài đặt trường',x.scope));
+    }
     if (x.tab==='schools') {
-      if(!x.scope)mount('schools',{directory:directory(m)});
+      if(!x.scope){mount('schools',{directory:directory(m)});panel().insertAdjacentHTML('beforeend',jump('boards','Quản lý bảng học tập',''));}
       else if (school) {
         panel().innerHTML=`<div class="hub-split"><h3>${safe(school.name)}</h3>${jump('schools','Danh mục trường','')}</div>
           <p class="meta">Mã trường <b>${safe(school.code)}</b> · ${school.status==='active'?'Đang hoạt động':'Tạm khóa'} · ${fmt(m.linked.length)} bảng đã liên kết, gồm cả bảng đã lưu trữ hoặc trong thùng rác.</p>
@@ -467,7 +472,7 @@
     }
     if (x.tab==='reports') {
       panel().innerHTML=`<div class="hub-split"><h3>${school?safe(school.name):unassigned?'Bảng chưa liên kết':'Báo cáo theo trường'}</h3></div>
-        <p class="meta">${admin?'Chỉ tính bảng đang hoạt động. Bài đăng gồm cả thông báo của giáo viên.':'Thống kê bài nộp trên các bảng đã liên kết với trường.'}</p>`+report(x,m);
+        <p class="meta">${admin?'Chỉ tính bảng đang hoạt động. Chỉ tính bài làm, gồm cả bài giáo viên nhập hộ.':'Thống kê bài nộp trên các bảng đã liên kết với trường.'}</p>`+report(x,m);
       if (school && m.leader) mount('audit');
     }
     if (x.tab==='settings') {
