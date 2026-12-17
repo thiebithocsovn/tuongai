@@ -210,7 +210,7 @@
     return x === session && x.id === x.c.S.meId && x.c.isAdmin() === x.admin;
   }
   function redraw(x) {
-    if (valid(x) && active(x.c)) x.c.renderSoon();
+    if (valid(x) && (active(x.c) || (x.admin && ['teaching','grading','learners','reports'].includes(x.c.S.view.tab)))) x.c.renderSoon();
   }
   async function reload(x, select) {
     if (!valid(x) || x.loading) return;
@@ -480,13 +480,31 @@
     }
     return true;
   }
+  // Narrow the platform admin's authorized boards by verified school links.
+  // A school manager's own teaching boards stay separate from school aggregates.
+  function learningScope() {
+    const x=session;
+    if (!x?.admin || !valid(x) || !x.scope) return null;
+    const links = new Map((x.data?.boards || []).map(b=>[b.boardId,b.schoolId]));
+    const school = x.data?.schools.find(s=>s.id===x.scope);
+    const ids = new Set();
+    if (x.data && (school || x.scope==='none')) {
+      for(const b of x.c.S.boards.values()) {
+        if (x.scope==='none' ? !links.has(b.id) : links.get(b.id)===x.scope) ids.add(b.id);
+      }
+    }
+    return {name:school?.name || (x.scope==='none'?'Chưa liên kết':'Cần tải lại phạm vi'), ids};
+  }
   function selectedSchool() {
     const x=session;
-    if (!x?.admin || !valid(x) || !active(x.c) || x.loading) return null;
+    if (!x?.admin || !valid(x) || (!active(x.c) && !['teaching','grading','learners','reports'].includes(x.c.S.view.tab)) || x.loading || !x.data) return null;
     return x.data?.schools.find(s=>s.id===x.scope && s.status==='active') || null;
   }
   function invalidate() {
-    if (session) { session.data=null;session.error='';redraw(session); }
+    if (!session) return;
+    session.data=null;session.error='';
+    if (session.admin && session.scope) void reload(session);
+    else redraw(session);
   }
   function boardList(c,root) {
     const grades = [...new Set(rows.map((r) => r.grade).filter(Boolean))];
@@ -539,5 +557,5 @@
     draw();
     return true;
   }
-  window.TuongAiAdminConsole = { render, clear, invalidate, selectedSchool };
+  window.TuongAiAdminConsole = { render, clear, invalidate, selectedSchool, learningScope };
 })();

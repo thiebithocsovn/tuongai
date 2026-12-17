@@ -2876,7 +2876,9 @@ body.dashboard-drag-active #grid .bcard:hover{transform:none!important}
 }
 </style>
 <link rel="stylesheet" href="./admin-console.css?v=20261216hub1">
-<script src="./admin-console.js?v=20261216hub1"></script>
+<script src="./admin-console.js?v=20261217modules1"></script>
+<link rel="stylesheet" href="./learning-hub.css?v=20261217a">
+<script src="./learning-hub.js?v=20261217a"></script>
 </head>
 <body>
 <section id="auth" class="auth" aria-label="Đăng nhập Tường học tập AI - Truy gốc lỗi">
@@ -2949,6 +2951,7 @@ body.dashboard-drag-active #grid .bcard:hover{transform:none!important}
 
     </div>
   </div>
+  <section id="learning-map" hidden aria-label="Các phân hệ của Tường học tập AI"></section>
   <section class="install-panel" id="install-panel" aria-labelledby="install-title">
     <div class="install-panel-top">
       <div class="install-panel-head">
@@ -3041,8 +3044,8 @@ body.dashboard-drag-active #grid .bcard:hover{transform:none!important}
 <script defer src="./submission-calendar-ui.js?v=20261118c"></script>
 <script defer src="./progress-tracker.js?v=pt-20261110a"></script>
 <script defer src="./progress-tracker-ui.js?v=pt-20261110b"></script>
-<script defer src="./class-report.js?v=cr-20261110a"></script>
-<script defer src="./class-report-ui.js?v=cr-20261110a"></script>
+<script defer src="./class-report.js?v=cr-20261110a&amp;hub=20261217"></script>
+<script defer src="./class-report-ui.js?v=cr-20261110a&amp;hub=20261217"></script>
 <script defer src="./school-directory-ui.js?v=smd-20261119b"></script>
 <script defer src="./school-manager-ui.js?v=sm-20261119c-hub1"></script>
 <script>
@@ -4869,6 +4872,10 @@ function newCode() {
   return uid().slice(-6).toUpperCase();
 }
 function visibleBoards(tab) {
+  if (tab === 'teaching') {
+    const scope = window.TuongAiAdminConsole?.learningScope?.();
+    return visibleBoards('mine').filter(b => !scope || scope.ids.has(b.id));
+  }
   const me = ME(); if (!me) return [];
   let list = [...S.boards.values()];
   if (me.role === 'gv') {
@@ -4911,7 +4918,7 @@ function renderSide() {
     <div class="side-head"><button class="brand" data-act="tab" data-tab="${gv ? 'mine' : 'classes'}" aria-label="Về trang chính">${OWL}<span><b class="brand-wordmark" aria-label="Tường học tập AI - Truy gốc lỗi"><span class="brand-primaryline"><span class="brand-core">Tường học tập</span><span class="brand-ai">AI</span></span><span class="brand-featureline"><span class="brand-spark" aria-hidden="true">✦</span>Truy gốc lỗi</span></b><small class="brand-en" lang="en">Learning Wall AI – Error Root Tracer</small></span></button></div>
     <button class="icon-btn m-only acct-m" data-act="me-menu-top" aria-label="Tài khoản" title="Tài khoản">${av}</button>
     ${gv ? `<button class="btn create" data-act="new-board">${ic('plus')}Tạo bảng mới</button>` : ''}
-    <nav class="nav" aria-label="Danh mục bảng">${navs.map(([k, i, t]) => `<button data-act="tab" data-tab="${k}">${ic(i)}<span>${t}</span><span class="n" data-count="${k}"></span></button>`).join('')}${gv && !me.isAdmin && !S.guest ? `<button type="button" data-act="school-manager" data-tab="school">${ic('users')}<span>Nhà trường</span></button>` : ''}</nav>
+    ${gv && window.TuongAiLearning ? window.TuongAiLearning.navigation(me.isAdmin, ic) : `<nav class="nav" aria-label="Danh mục bảng">${navs.map(([k, i, t]) => `<button data-act="tab" data-tab="${k}">${ic(i)}<span>${t}</span><span class="n" data-count="${k}"></span></button>`).join('')}${gv && !me.isAdmin && !S.guest ? `<button type="button" data-act="school-manager" data-tab="school">${ic('users')}<span>Nhà trường</span></button>` : ''}</nav>`}
     <section class="traffic-panel" aria-label="Thống kê truy cập Tường học tập AI">
       <div class="traffic-head"><span class="traffic-title">HOẠT ĐỘNG HỆ THỐNG</span><span class="traffic-live off" data-traffic-live>● ĐANG KẾT NỐI</span></div>
       <div class="traffic-grid">
@@ -4956,6 +4963,15 @@ function render() {
   const openPop = $('.acct .pop');
   if (board) renderBoard(board);
   else if (S.view.tab === 'mywork') renderMyWork();
+  else if (isGV() && !S.guest && window.TuongAiLearning?.handles(S.view.tab)) {
+    homeKey = '';
+    window.TuongAiLearning.render({
+      S, ME, canManage, isTeacherAnnouncement, getBoard, status, ownerLabel,
+      boards: visibleBoards('teaching'), scope: window.TuongAiAdminConsole?.learningScope?.(),
+      esc, ic, acctChip, vnTime, openModal, toast, renderSoon,
+      rpc: (id, op, args) => CAP.sb.rpc('learning_v1', {p_board:id, p_op:op, p_args:args})
+    });
+  }
   else renderHome();
   if (openPop && !openPop.isConnected) $('.acct')?.appendChild(openPop);
   updateFoot();
@@ -5150,13 +5166,15 @@ function renderHome() {
     homeKey = '';
     return;
   }
-  const key = 'home:' + tab + ':' + me.id + ':' + (me.mustChange ? 1 : 0) + ':' + (S.view.owner || '');
+  const teaching = gv && (tab === 'teaching' || (!me.isAdmin && tab === 'mine'));
+  const scope = teaching && window.TuongAiLearning && window.TuongAiAdminConsole?.learningScope?.();
+  const key = 'home:' + tab + ':' + (scope?.name || '') + ':' + me.id + ':' + (me.mustChange ? 1 : 0) + ':' + (S.view.owner || '');
   const v = $('#view');
   if (homeKey !== key || !$('#grid')) {
     homeKey = key;
     const ow = S.view.owner ? S.members.get(S.view.owner) : null;
-    const title = ow && tab === 'mine' ? 'Bảng của ' + (ow.full_name || ow.email) : gv && tab === 'mine' ? (me.isAdmin ? 'Bảng toàn hệ thống' : 'Bảng của tôi') : TAB_TITLE[tab];
-    const lede = tab === 'trash' ? 'Bảng trong thùng rác có thể khôi phục hoặc xóa vĩnh viễn.' : tab === 'archived' ? 'Bảng đã lưu trữ không hiện ở trang chính nhưng vẫn giữ nguyên bài làm.' : gv ? 'Tập hợp ý tưởng. Chia sẻ bài làm. Cùng nhau khám phá.' : 'Chọn lớp để xem bài tập, nộp bài và xem AI chỉ lỗi.';
+    const title = teaching ? 'Lớp học' : ow && tab === 'mine' ? 'Bảng của ' + (ow.full_name || ow.email) : gv && tab === 'mine' ? (me.isAdmin ? 'Bảng toàn hệ thống' : 'Bảng của tôi') : TAB_TITLE[tab];
+    const lede = teaching ? 'Giao bài và thu bài' : tab === 'trash' ? 'Bảng trong thùng rác có thể khôi phục hoặc xóa vĩnh viễn.' : tab === 'archived' ? 'Bảng đã lưu trữ không hiện ở trang chính nhưng vẫn giữ nguyên bài làm.' : gv ? 'Tập hợp ý tưởng. Chia sẻ bài làm. Cùng nhau khám phá.' : 'Chọn lớp để xem bài tập, nộp bài và xem AI chỉ lỗi.';
     v.innerHTML = `
       <div class="crumbs"><nav><span>Không gian làm việc</span><span>/</span><span class="cur">${gv ? (me.isAdmin ? 'Toàn hệ thống' : 'Của tôi') : 'Lớp học'}</span></nav><div class="crumbs-r"><span class="pill">${ic('lock', 'ic-sm')}Riêng tư</span>${acctChip()}</div></div>
       ${me.mustChange ? `<div class="warnline row-between"><span>Tài khoản đang dùng mật khẩu mặc định. Hãy đổi để bảo vệ quyền quản trị.</span><button class="btn btn-sm btn-navy" data-act="change-pw">${ic('key', 'ic-sm')}Đổi mật khẩu</button></div>` : ''}
@@ -5164,6 +5182,7 @@ function renderHome() {
         <div><p class="eyebrow">Mỗi ý tưởng đều có một chỗ</p><div class="hline"><h1>${esc(title)}</h1>${headingArt()}</div><p class="lede">${lede}</p></div>
         ${gv ? `<div class="admin-main-actions"><button class="btn btn-navy" data-act="new-board">${ic('plus')}Tạo bảng</button></div>` : ''}
       </section>
+      ${scope ? window.TuongAiLearning.scopeBar(scope, esc) : ''}
       <div class="summary" id="summary"></div>
       ${S.view.owner ? `<div class="info-line row-between"><span>Đang xem bảng của một giáo viên. Bạn sửa và chấm được như chủ bảng.</span><button class="btn btn-sm btn-ghost" data-act="clear-owner">${ic('x', 'ic-sm')}Bỏ lọc</button></div>` : ''}
       <div class="toolbar">
@@ -5183,7 +5202,7 @@ function renderHome() {
 function renderSummary() {
   const el = $('#summary'); if (!el) return;
   const me = ME();
-  const ids = new Set(visibleBoards(me.role === 'gv' ? 'mine' : 'classes').filter((b) => !b.demo).map((b) => b.id));
+  const ids = new Set(visibleBoards(me.role === 'gv' ? (S.view.tab === 'teaching' ? 'teaching' : 'mine') : 'classes').filter((b) => !b.demo).map((b) => b.id));
   let ps = allPosts().filter((p) => ids.has(p.boardId));
   if (me.role === 'hs') ps = ps.filter((p) => p.studentAcc === me.id);
   if (!ps.length) { el.innerHTML = ''; return; }
@@ -5246,8 +5265,8 @@ function renderMyWork() {
   const me = ME();
   const ps = allPosts().filter((p) => p.studentAcc === me.id).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   $('#view').innerHTML = `
-    <div class="crumbs"><nav><span>Không gian làm việc</span><span>/</span><span class="cur">Bài em đã nộp</span></nav><div class="crumbs-r">${acctChip()}</div></div>
-    <section class="hero"><div><p class="eyebrow">Xem lại để tiến bộ</p><div class="hline"><h1>Bài em đã nộp</h1>${headingArt()}</div><p class="lede">Bấm vào một bài để xem điểm, lời nhận xét của giáo viên, lỗi sai và gợi ý luyện tập sau khi thầy cô duyệt.</p></div></section>
+    <div class="crumbs"><nav><span>Không gian làm việc</span><span>/</span><span class="cur">Học sinh</span></nav><div class="crumbs-r">${acctChip()}</div></div>
+    <section class="hero"><div><p class="eyebrow">Xem lại để tiến bộ</p><div class="hline"><h1>Hồ sơ và luyện tập</h1>${headingArt()}</div><p class="lede">Bấm vào một bài để xem điểm, lời nhận xét của giáo viên, lỗi sai và gợi ý luyện tập sau khi thầy cô duyệt.</p></div></section>
     ${ps.length ? `<div class="wall">${ps.map((p) => postCard(p, true)).join('')}</div>` : `<div class="empty">${ic('send')}<h3>Em chưa nộp bài nào</h3><p>Vào một lớp, đọc đề rồi bấm Nộp bài. Có thể chụp vở hoặc gõ bài trực tiếp.</p><button class="btn btn-brand" data-act="tab" data-tab="classes">Đến Lớp của em</button></div>`}`;
 }
 
@@ -5571,6 +5590,7 @@ function boardToolbarHtml(b, {gv, manage, dir, review, compact = false, expanded
           ${manage ? `<button class="btn btn-soft board-toolbar-background" data-act="bg-pick" data-id="${esc(b.id)}">${ic('imgplus')}Đổi nền</button>` : ''}
         </div>
         ${gv ? `<div class="board-toolbar-insights" role="group" aria-label="Theo dõi và báo cáo học tập"><span class="board-toolbar-label">Theo dõi học tập</span><div class="board-toolbar-insight-actions">
+          ${manage && !b.trashed && !b.archived && window.TuongAiLearning ? `<button class="btn btn-soft" data-act="tab" data-tab="learners" data-board="${esc(b.id)}">${ic('users')}Hồ sơ học sinh</button>` : ''}
           <button class="btn btn-soft" data-act="progress" data-id="${esc(b.id)}" title="Tiến bộ học sinh">${ic('trend')}Tiến bộ học sinh</button>
           ${manage && !b.trashed ? `<button class="btn btn-soft" data-act="progress-tracker" data-id="${esc(b.id)}" title="ProgressTracker · AI Agent" aria-label="ProgressTracker · AI Agent · Theo dõi kỹ năng">${ic('spark')}Theo dõi AI</button>` : ''}
           ${manage ? `<button class="btn btn-soft" data-act="class-report" data-id="${esc(b.id)}" title="ClassReport · Báo cáo lớp" aria-label="ClassReport · Báo cáo lớp">${ic('chart')}Báo cáo lớp</button>` : ''}
@@ -5597,7 +5617,7 @@ function renderBoard(b) {
   const ownWaitingPosts = ownStudentPosts.filter(p => finalScore(p) == null);
   const a = b.assignment || {};
   const review = gv ? reviewPosts(b).length : 0;
-  const backTab = gv ? (['mine', 'starred', 'archived', 'trash'].includes(S.view.tab) ? S.view.tab : 'mine') : 'classes';
+  const backTab = gv ? (['mine', 'teaching', 'grading', 'learners', 'reports', 'starred', 'archived', 'trash'].includes(S.view.tab) ? S.view.tab : 'mine') : 'classes';
   const dir = boardDir(b);
   const pill = b.demo ? 'Bảng mẫu' : gv ? (b.shared ? 'Đang chia sẻ' : 'Không gian riêng') : 'Bảng được chia sẻ';
   const eyebrow = gv ? ownerLabel(b) : 'CÙNG CHIA SẺ VÀ KHÁM PHÁ' + (b.teacherName ? ' · Thầy cô ' + b.teacherName : '');
@@ -9849,7 +9869,9 @@ document.addEventListener('click', async (e) => {
   const closeDrawer = () => { $('#app').classList.remove('drawer'); $('#scrim').hidden = true; };
   switch (act) {
     case 'drawer': $('#app').classList.add('drawer'); $('#scrim').hidden = false; break;
-    case 'tab': $('.pop')?.remove(); S.view = { name: 'home', tab: t.dataset.tab, q: '', owner: null }; homeKey = ''; closeDrawer(); render(); window.scrollTo(0, 0); break;
+    case 'tab': $('.pop')?.remove();
+      if (window.TuongAiLearning?.handles(t.dataset.tab) && (!isGV() || S.guest)) break;
+      S.view = { name: 'home', tab: t.dataset.tab, q: '', owner: null, workBoard: t.dataset.board || '' }; homeKey = ''; closeDrawer(); render(); window.scrollTo(0, 0); break;
     case 'clear-owner': S.view = { name: 'home', tab: 'mine', q: '', owner: null }; homeKey = ''; render(); break;
     case 'mb-filter': S.memberFilter = t.dataset.v; drawMembers(); break;
     case 'mb-mail-setup': openApprovalMailSetup(); break;
@@ -9862,7 +9884,7 @@ document.addEventListener('click', async (e) => {
     case 'school-manager': $('.pop')?.remove(); closeDrawer(); openSchoolManager(); break;
     case 'new-board': closeDrawer(); boardForm(null); break;
     case 'join': closeDrawer(); joinForm(); break;
-    case 'open-board': if (b && !b.trashed) { S.view = { name: 'board', boardId: b.id, tab: S.view.tab, q: '' }; render(); window.scrollTo(0, 0); } break;
+    case 'open-board': if (b && !b.trashed) { S.view = { name: 'board', boardId: b.id, tab: S.view.tab, q: '', workBoard: S.view.workBoard }; render(); window.scrollTo(0, 0); } break;
     case 'edit-board': $('.menu')?.remove(); if (b) boardForm(b); break;
     case 'transfer-board': $('.menu')?.remove(); if (b && isAdmin()) boardTransferForm(b); break;
     case 'trash-board':
@@ -10000,6 +10022,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 wireAuth();
+window.TuongAiLearning?.welcome($('#learning-map'), ic);
 init();
 })();
 </script>

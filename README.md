@@ -4,7 +4,21 @@
 
 Không gian cùng học: giáo viên chụp bài làm của học sinh hoặc học sinh nộp bài bằng điện thoại; AI chấm điểm, chỉ lỗi sai từng dòng và gợi ý luyện tập.
 
-Mở trên web: https://thiebithocsovn.github.io/tuongai/
+Mở [Tường học tập AI](https://tuonghoctap.vercel.app/) hoặc [bản GitHub Pages](https://thiebithocsovn.github.io/tuongai/).
+
+## Năm phân hệ dùng chung dữ liệu
+
+| Phân hệ | Cách sử dụng |
+| --- | --- |
+| Quản trị | Quản trị hệ thống quản lý trường, tài khoản và phạm vi làm việc. Giáo viên chỉ thấy thông tin và công cụ được trường cấp. |
+| Lớp học | Tạo bảng lớp, đăng đề, chia sẻ mã lớp để nhận bài hoặc chụp bài giúp học sinh. |
+| Chấm bài | Chọn lớp, lọc bài chờ chấm hoặc chờ duyệt, mở từng bài để kiểm tra, cho điểm và nhận xét. |
+| Học sinh | Chọn bảng, lớp và năm học. Dán hai cột mã và họ tên từ Excel. Mở **Bài chưa gắn hồ sơ** để xác nhận học sinh cho từng bài. Học sinh dùng **Bài em đã nộp** để xem kết quả và luyện tập. |
+| Báo cáo | Chọn **Xem và xuất** để lọc kỳ, xuất Excel hoặc in PDF theo quyền được cấp. Báo cáo tính cả bài giáo viên chụp có nhãn `student_work`, bỏ thông báo và không lấy điểm AI chưa được duyệt. |
+
+Các màn hình đọc chung bảng và bài nộp mà phiên đăng nhập được phép truy cập. Việc gắn hồ sơ chỉ phục vụ đối chiếu của giáo viên. Hai em trùng tên không tự động được coi là một người. Mã học sinh không phải mã truy cập bài làm.
+
+Danh sách lớp dùng hàm Supabase `learning_v1` đã khai báo trong `supabase/migrations/20261217090000_learning.sql`. Nếu máy chủ chưa có hàm này hoặc chưa xác thực được quyền, giao diện giữ danh sách bài làm riêng lẻ và cho phép thử lại. Không lưu danh sách lớp trên thiết bị. Chạy `node --test tests/learning-hub.test.mjs` để kiểm tra phân quyền, đối chiếu hồ sơ và tổng hợp.
 
 ## Ai dùng thế nào
 

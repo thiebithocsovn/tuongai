@@ -34,7 +34,8 @@
     const from = Number.isFinite(options.startAt) ? options.startAt : -Infinity;
     const to = Number.isFinite(options.endAt) ? options.endAt : Infinity;
     const candidate = (Array.isArray(posts) ? posts : []).filter(p => {
-      if (!p || p.boardId !== board.id || p.by !== 'hs') return false;
+      if (!p || p.boardId !== board.id) return false;
+      if (p.by !== 'hs' && !(p.by === 'gv' && p.teacher?.postType === 'student_work')) return false;
       const at = time(p.createdAt);
       return at >= from && at <= to;
     });

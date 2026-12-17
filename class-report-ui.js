@@ -51,7 +51,7 @@ function open(board, deps) {
   }
   function stats(r) {
     const s=r.summary;
-    return [['Bài học sinh nộp',s.submitted],['Bài có điểm GV duyệt',s.reviewed],
+    return [['Bài làm học sinh',s.submitted],['Bài có điểm GV duyệt',s.reviewed],
       ['Bài chưa có điểm duyệt hợp lệ',s.pending],['Tỷ lệ bài có điểm duyệt',pct(s.approvalRate)],
       ['Điểm trung bình /10',fmt(s.avgScore10)],['Số phiên học sinh',s.studentSessions],
       ['Lỗi được giáo viên xác nhận',s.confirmedErrors],['Lượt luyện tập GV đánh giá',s.verifiedAttempts]]
@@ -116,7 +116,7 @@ function open(board, deps) {
       ['Khối',r.grade],['Kỳ báo cáo',labelRange(r)],
       ['Ngày lập',new Date().toLocaleString('vi-VN')],
       ['Chỉ số','Giá trị'],
-      ['Bài học sinh nộp',s.submitted],['Bài có điểm GV duyệt',s.reviewed],
+      ['Bài làm học sinh',s.submitted],['Bài có điểm GV duyệt',s.reviewed],
       ['Bài chưa có điểm duyệt hợp lệ',s.pending],
       ['Tỷ lệ có điểm GV duyệt (%)',s.approvalRate??'Chưa có dữ liệu'],
       ['Điểm TB thang 10',s.avgScore10??'Chưa có dữ liệu'],
