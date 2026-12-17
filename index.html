@@ -1093,12 +1093,7 @@ textarea.inp{min-height:64px;resize:vertical;line-height:1.45}
 .as-chk{display:flex;align-items:center;gap:9px;font-size:13px}
 .as-chk input{width:16px;height:16px;accent-color:var(--as-violet)}
 .as-help{font-size:12px;color:#78816e;line-height:1.6}
-.as-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.as-steps button{display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #e0d9e7;background:#fff;border-radius:10px;padding:11px 6px;font-size:12.5px;min-height:45px;color:var(--as-ink);text-align:center}
-.as-steps button .ic{width:17px;height:17px}
-.as-steps button:hover:not(:disabled){background:#f7f3fb}
-.as-steps button[aria-current=step]{background:var(--as-violet);color:#fff;border-color:var(--as-violet)}
-.as-steps button:disabled{opacity:.6}
+
 .as-sec{display:flex;flex-direction:column;gap:16px;min-width:0}
 .as-chat{display:flex;flex-direction:column;gap:12px;border:1px solid #ded3eb;border-radius:12px;padding:16px;background:#fff;min-width:0}
 .as-conn{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -1156,7 +1151,7 @@ textarea.inp{min-height:64px;resize:vertical;line-height:1.45}
 .as-hist p{margin-top:7px}
 @media (max-width:760px){
   .as{padding:14px;gap:14px}
-  .as-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+
   .as-grid{grid-template-columns:1fr}
   .as-card{padding:13px}
   .as-card dl{grid-template-columns:1fr;gap:5px}
@@ -1527,18 +1522,10 @@ body.has-sbar{--sbh:calc(52px + env(safe-area-inset-bottom,0px))}
 
 /* Chi tiết bài làm: cột trái giấy bài, cột phải trợ lý AI và nhận xét */
 .modal.wide.pd-review-modal{width:min(1450px,96vw);height:min(930px,94dvh)}
-.pd-review-modal .pd{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+
 .pd-review-modal .pd-media{padding:20px;background:#f3f5fa}
 .pd-review-modal .pd-media img{border-radius:12px;box-shadow:0 5px 22px #172a461b}
-.pd-review-modal .pd-side{padding:22px 24px 32px;gap:18px;background:#fff}
-.pd-review-modal .pd-cmt{display:flex;flex-direction:column;align-items:stretch;gap:17px;min-width:0}
-.pd-review-modal .pd-review-heading{display:flex;flex-direction:column;gap:10px}
-.pd-review-modal .pd-review-heading h4{font-size:18px;font-weight:800;margin:0;letter-spacing:-.015em;color:#19263c}
-.pd-review-modal .pd-review-heading .meta{font-size:12px;color:#8c7959;line-height:1.5}
-.pd-review-modal .as{margin:0;gap:17px;padding:21px 20px;background:linear-gradient(145deg,#faf7fd,#fff 76%);border-color:#e2d6ec}
-.pd-review-modal .as-prov{gap:10px}
-.pd-review-modal .as .as-steps{gap:8px}
-.pd-review-modal .as .as-steps button{min-height:47px;padding:9px 7px;font-size:12px;font-weight:700}
+
 .pd-review-modal .as .as-chat{padding:16px}
 .pd-review-modal .as .as-log{min-height:115px}
 .pd-review-modal .as .as-ctx{padding:14px 13px}
@@ -1549,10 +1536,7 @@ body.has-sbar{--sbh:calc(52px + env(safe-area-inset-bottom,0px))}
 .pd-review-modal .pd-review-manual .fld span,.pd-review-modal .pd-score-manual .fld span{font-size:14px;font-weight:700;color:#3b3b42}
 .pd-review-modal .pd-review-manual textarea{min-height:96px;resize:vertical}
 .pd-review-modal .pd-review-manual>.btn{width:100%;min-height:43px;border:1px solid #d9dbd3;background:#fff;color:#273247;border-radius:10px}
-.pd-review-modal .pd-score-manual{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
-.pd-review-modal .pd-score-manual .fld{max-width:155px;flex:0 1 155px;min-width:120px}
-.pd-review-modal .pd-score-manual .fld input{width:100%}
-.pd-review-modal .pd-score-manual .btn{min-height:43px;border-radius:10px}
+
 .pd-review-modal .pd-review-delete{min-height:44px;background:#fff;border:1px solid #dce0e6;color:#c92d3c}
 .pd-review-modal .pd-review-delete:hover{background:#fff3f4;border-color:#ecb5bd}
 .pd-review-modal .pd-review-history{background:#fff;border:1px solid #e5e6ed;border-radius:12px;padding:13px 14px;min-width:0}
@@ -1569,11 +1553,9 @@ body.has-sbar{--sbh:calc(52px + env(safe-area-inset-bottom,0px))}
  .pd-review-modal .pd-side{overflow:visible;padding:18px 16px}
 }
 @media(max-width:580px){
- .pd-review-modal .as{padding:14px 12px;gap:14px}
- .pd-review-modal .as .as-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+
  .pd-review-modal .pd-side{padding:15px 12px}
- .pd-review-modal .pd-review-heading h4{font-size:17px}
- .pd-review-modal .pd-score-manual .fld{flex:0 1 125px;min-width:105px}
+
  .pd-review-modal .as .as-grid{grid-template-columns:1fr}
 }
 
@@ -1840,6 +1822,67 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:env(
 }
 @media(prefers-reduced-motion:reduce){.install-platform,.install-primary{transition:none!important}}
 
+/* Teacher review: keep grading visible while expanding a single optional tool. */
+.pd-review-modal .pd{grid-template-columns:minmax(0,1.2fr) minmax(400px,1fr)}
+.pd-review-modal .pd-side{min-width:0;grid-template-columns:minmax(0,1fr);gap:14px;padding:18px 20px 24px}
+.pd-review-modal .pd-who{align-items:center;flex-wrap:wrap;gap:6px 10px;overflow-wrap:anywhere}
+.pd-review-modal .pd-who .row-gap{flex-wrap:wrap}
+.pd-review-modal .pd-cmt{display:flex;flex-direction:column;min-width:0;gap:10px;--mark-accent:#683d7e;--mark-ink:#223149;--mark-line:#e1e4ed}
+:root .pd-review-modal .pd-cmt .as{padding:0;gap:10px;border:0;background:none;border-radius:0;font-family:inherit;color:var(--mark-ink);font-size:14px}
+.pd-review-modal .mark-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:var(--mark-ink);background:#faf9fd;border:1px solid #e4dfee;padding:15px;border-radius:14px}
+.mark-editor .form-err:empty{display:none}
+.mark-fields{display:grid;gap:10px;min-width:0}
+.mark-line,.mark-note{font-size:15px;font-weight:700}
+.mark-line,.mark-number,.mark-hint,.mark-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mark-line{gap:16px}
+.mark-number{font-weight:600;color:#5d667c}
+.mark-fields .mark-number input[type=number]{box-sizing:border-box;width:93px;min-height:44px;padding:6px 8px;border-radius:9px;border:1px solid #bbb4d1;background:#fff;font:700 20px/1.3 var(--font);color:var(--mark-accent);text-align:center}
+.mark-note{display:grid;gap:6px;min-width:0}
+.mark-fields .mark-note textarea{min-width:0;width:100%;min-height:90px;padding:10px 12px;font:400 15px/1.5 var(--font);background:white;border:1px solid #cbd1df;border-radius:9px;resize:vertical;box-sizing:border-box;color:#223149}
+.mark-fields :is(textarea,input):focus,.mark-tools button:focus-visible{outline:2px solid #8052a2;outline-offset:2px}
+.mark-hint{font-size:13px;color:#594172;justify-content:space-between}
+.mark-actions{justify-content:flex-end}
+.pd-cmt .mark-actions .btn{flex:1 1 auto;padding:9px 12px;font-size:14px;min-height:42px;white-space:normal}
+.pd-cmt .mark-actions .mark-submit{background:var(--mark-accent);border:1px solid var(--mark-accent);color:white;font-weight:700;flex-grow:2}
+.pd-cmt .mark-submit:hover:not(:disabled){background:#512c68}
+.mark-result{display:grid;gap:14px;grid-template-columns:auto minmax(0,1fr);padding:15px;align-items:start;background:#f2f9f6;color:#183d36;border:1px solid #d3e7de;border-radius:13px;font-size:15px}
+.mark-result p{margin:4px 0 0;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.mark-value{font-size:26px;font-weight:800;color:#12654b;line-height:1.3}
+.mark-value small{margin-left:4px;font-size:14px;font-weight:600}
+.pd-review-modal .pd-cmt .mark-copy{color:#385581;align-self:flex-start;white-space:normal;font-size:13px;min-height:36px}
+.mark-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.mark-tools button{min-width:0;min-height:42px;display:flex;justify-content:center;align-items:center;gap:6px;padding:7px 4px;border:1px solid var(--mark-line);color:#4e4168;font-size:13px;font-weight:600;border-radius:10px;background:#fff}
+.mark-tools button:hover,.mark-tools button[aria-expanded=true]{background:#f2ecfa;border-color:#b69dce;color:#593079}
+.mark-tools button[aria-expanded=true]{box-shadow:inset 0 -2px #835c9c}
+#mark-tools-body[hidden]{display:none}
+#mark-tools-body{gap:10px}
+#mark-tools-body .as-prov{padding:10px 0 0;border:none}
+#mark-tools-body .as-help{color:#586277}
+.pd-review-modal .pd-cmt .pd-review-history,.mark-check{background:#fff;border:0;border-top:1px solid var(--mark-line);border-radius:0;padding:0;min-width:0}
+.pd-review-modal .pd-review-history>summary,.pd-review-modal .mark-check>summary{padding:11px 2px;cursor:pointer;font-size:14px;font-weight:600;line-height:1.45;color:#43516a;overflow-wrap:anywhere}
+.mark-editor .mark-check{border:1px solid #e4dfee;border-radius:9px;padding:0 10px}
+.mark-editor .mark-check>summary{color:var(--mark-accent)}
+.mark-check .as-sec{padding-bottom:10px;gap:10px}
+.mark-check .as-card{padding:12px}
+.pd-review-modal .pd-cmt .pd-review-manual{gap:7px}
+.pd-cmt .teacher-similar-photo{max-width:min(100%,320px)}
+.pd-cmt .mark-more>summary{color:#59657a}
+.mark-jump{display:none}
+@media(max-width:900px){
+  .pd-review-modal .pd{grid-template-columns:minmax(0,1fr)}
+  .pd-review-modal .mark-jump{display:inline-flex;min-height:40px;flex:none;font-size:13px;padding:7px 10px}
+  .pd-review-modal .modal-h h2{flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+}
+:root[data-layout="medium"] .pd-review-modal .mark-jump{display:inline-flex}
+@media(max-width:560px){
+  .pd-review-modal .mark-editor,.pd-review-modal .mark-result{padding:12px;gap:10px}
+  .mark-tools button{font-size:13px;flex-direction:column;gap:4px;min-height:50px}
+  .pd-cmt .mark-actions .btn{min-height:44px;padding:9px 8px}
+  .mark-fields .mark-note textarea{font-size:16px}
+  .mark-result{grid-template-columns:minmax(0,1fr);gap:6px}
+  .pd-review-modal .pd-who h3{font-size:18px}
+  .pd-review-modal .pd-who .meta{font-size:12px}
+}
 </style>
 
 <style id="multi-device-polish">
@@ -6287,7 +6330,7 @@ function openModal({ title, body, foot = '', wide = false, cls = '', onClose }) 
   back.querySelectorAll('[data-close]').forEach((x) => x.addEventListener('click', () => m.close()));
   $('#modals').appendChild(back);
   modals.push(m);
-  setTimeout(() => { const f = back.querySelector('input:not([type=checkbox]):not([type=file]),textarea,select'); if (f && window.innerWidth > 560) f.focus(); }, 30);
+  setTimeout(() => { const f = cls === 'pd-review-modal' ? back.querySelector('#td-score,#mark-draft') : back.querySelector('input:not([type=checkbox]):not([type=file]),textarea,select'); if (f && window.innerWidth > (cls === 'pd-review-modal' ? 1024 : 560)) f.focus(); }, 30);
   return m;
 }
 function closeAllModals() { while (modals.length) modals[modals.length - 1].close(); }
@@ -7782,7 +7825,28 @@ function openDetail(id, autoGrade, focus) {
     detail.as.step = 1;
     asRender(detail.as);
   }
-  if (focus === 'cmt') setTimeout(() => { $('#pd-cmt', m.el)?.scrollIntoView({ block: 'center' }); $('#cm-text', m.el)?.focus(); }, 80);
+  if (gv && !announcement) {
+    const header = $('.modal-h', m.el);
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'btn btn-sm mark-jump';
+    const scroller = $('.pd', m.el), panel = $('#pd-side', m.el);
+    const atReview = () => scroller.scrollTop > 0 && (panel.getBoundingClientRect().top <= header.getBoundingClientRect().bottom + 12 ||
+      scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2);
+    const label = () => {
+      const title = atReview() ? 'Xem bài' : 'Chấm bài';
+      if (jump.textContent !== title) jump.textContent = title;
+    };
+    label();
+    scroller.addEventListener('scroll', label, {passive:true});
+    jump.onclick = () => {
+      if (atReview()) scroller.scrollTop = 0;
+      else panel.scrollIntoView({block:'start'});
+      label();
+    };
+    header.insertBefore(jump, header.lastElementChild);
+  }
+  if (focus === 'cmt' && gv) setTimeout(() => openExtraComment(m.el), 80);
 }
 function drawMedia() {
   if (!detail) return;
@@ -7916,7 +7980,7 @@ function aiPartsHtml(p, b) {
       ${bd.length ? `<div class="as-tbl"><table><thead><tr><th>Câu</th><th>Điểm</th><th>Lý do</th></tr></thead><tbody>${bd.map((x) => `<tr><td>${esc(x.cau)}</td><td class="air-num">${fmt(x.diem)}${x.toi_da != null ? '/' + fmt(x.toi_da) : ''}</td><td>${esc(x.ly_do)}</td></tr>`).join('')}<tr class="air-total"><td>Tổng</td><td class="air-num">${fmt(ai.diem)}/${max}</td><td></td></tr></tbody></table></div>` : fresh ? '' : '<p class="as-empty">Lần chấm này chưa có điểm từng câu. Bấm Chấm lại bằng AI để xem.</p>'}
       ${ai.diem_manh?.length ? `<div><p class="air-h">Em đã làm tốt</p><ul class="goods">${ai.diem_manh.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
       ${ai.nhan_xet ? `<div><p class="air-h">Nhận xét chung</p><p>${esc(ai.nhan_xet)}</p></div>` : ''}
-      <div class="as-row"><button type="button" class="btn btn-sm as-btn" data-pd="ai-use-score">${ic('check', 'ic-sm')}Điền điểm đề xuất vào ô Giáo viên duyệt</button></div>`,
+      <div class="as-row"><button type="button" class="btn btn-sm as-btn" data-pd="ai-use-score">${ic('check', 'ic-sm')}Điền điểm đề xuất vào ô điểm</button></div>`,
     // 5. Luyện tập
     `${ai.luyen_tap?.length ? `<div><p class="air-h">Phần kiến thức còn yếu</p><ul class="prac">${ai.luyen_tap.map((x) => `<li><b>${esc(x.ky_nang)}</b>${x.goi_y ? ' — ' + esc(x.goi_y) : ''}</li>`).join('')}</ul></div>` : ''}
       ${ex.length ? `<div><p class="air-h">Bài tập phù hợp</p><ol class="air-ex">${ex.map((x) => `<li>${x.kien_thuc || x.muc_do === 'nang_cao' ? `<span class="air-pos">${esc(x.kien_thuc || 'Luyện thêm')}<span class="air-tag lv">${x.muc_do === 'nang_cao' ? 'Nâng cao' : 'Cơ bản'}</span></span>` : ''}<p>${esc(x.de)}</p></li>`).join('')}</ol></div>
@@ -7929,6 +7993,40 @@ function aiPartsHtml(p, b) {
     <div class="air-tabs" role="tablist" aria-label="Các phần kết quả AI">${AIR_TABS.map((t, i) => `<button type="button" role="tab" id="air-t${i}" aria-controls="air-p${i}" aria-selected="${i === tab}" data-pd="airtab" data-i="${i}"><b>${i + 1}. ${t}</b>${sub[i] ? `<small class="${i === 0 && unsure ? 'air-warn-t' : ''}">${sub[i]}</small>` : ''}</button>`).join('')}</div>
     ${panels.map((h, i) => `<div class="air-panel" role="tabpanel" id="air-p${i}" aria-labelledby="air-t${i}" ${i === tab ? '' : 'hidden'}>${h}</div>`).join('')}
   </section>`;
+}
+/* Thầy cô xem kết quả hoặc nhập điểm ngay trong cùng một khung. */
+function reviewFields(max, score, note, draft, disabled = '') {
+  return `<div class="mark-fields">
+    <div class="mark-line"><label for="${draft ? 'mark-draft' : 'td-score'}">Điểm</label>
+      <div class="mark-number"><input id="${draft ? 'mark-draft' : 'td-score'}" ${draft ? 'data-asf="review.score"' : ''} type="number" inputmode="decimal" min="0" max="${max}" step="0.25" value="${esc(score)}" placeholder="—" aria-label="Điểm trên thang ${max}" ${disabled}><span>/ ${max}</span></div></div>
+    <label class="mark-note">Nhận xét của giáo viên<textarea ${draft ? 'data-asf="review.feedback"' : 'id="td-note"'} rows="3" maxlength="2000" placeholder="Điều em làm tốt, điều cần sửa…" ${disabled}>${esc(note)}</textarea></label>
+  </div>`;
+}
+function reviewedMark(score, max, note) {
+  return `<div class="mark-result">
+    <div class="mark-value" aria-label="Điểm đã duyệt">${score == null || score === '' ? '—' : fmt(Number(score))}<small>/ ${max}</small></div>
+    <div><strong>Nhận xét của giáo viên</strong><p>${esc(note || 'Chưa có nhận xét kèm điểm.')}</p></div>
+  </div>`;
+}
+function manualReviewHtml(p, max, board) {
+  if (p.teacher?.assist?.a || gradeState(p) === 'running') return '';
+  if (p.teacher?.approvedAt || p.teacher?.score != null) return reviewedMark(p.teacher?.score, max, p.teacher?.note);
+  return `<div class="mark-editor">
+    ${reviewFields(max, '', p.teacher?.note ?? (p.ai ? aiComment(p.ai) : ''), false)}
+    ${p.ai ? `<button type="button" class="btn btn-sm" data-pd="ai-note">${ic('restore','ic-sm')} Lấy lại nhận xét AI</button>` : ''}
+    <p class="meta">${p.teacher?.notePrivate || (p.by === 'hs' && board.assignment?.agentReviewV2) ? 'Kết quả hiển thị trong trang cá nhân của học sinh.' : 'Điểm chỉ dành cho chủ bài. Nhận xét có thể hiển thị với cả lớp.'}</p>
+    <p class="form-err" id="td-err" role="alert"></p>
+    <div class="mark-actions"><button type="button" class="btn mark-submit" data-pd="approve">${ic('check')} Duyệt điểm và nhận xét</button></div>
+  </div>`;
+}
+function openExtraComment(root) {
+  const box = $('#cm-text', root);
+  if (box) {
+    box.closest('details').open = true;
+    box.focus({ preventScroll: true });
+    box.scrollIntoView({ block: 'center' });
+  }
+  return box;
 }
 function drawSide() {
   const p = getPost(detail.id); const b = getBoard(p.boardId); const gv = isGV();
@@ -8031,23 +8129,26 @@ function drawSide() {
   const keepNote = $('#td-note', el)?.value; const keepScore = $('#td-score', el)?.value; const dirty = detail.dirty; const keepCm = $('#cm-text', el)?.value;
   const cms = tmeta(p).comments || [];
   const cmtList = `${cms.length ? `<div class="cmts">${cms.map((c) => `<div class="cmt"><div class="cmt-h"><b>${esc(c.name || 'Giáo viên')}</b><span class="meta">${timeAgo(c.at)}</span>${gv && (c.by === S.meId || isAdmin()) ? `<button class="icon-btn" data-pd="cdel" data-cid="${esc(c.id)}" aria-label="Xóa nhận xét này">${ic('x', 'ic-sm')}</button>` : ''}</div><p>${esc(c.text)}</p></div>`).join('')}</div>` : ''}`;
-  /* Thầy cô: mục nhận xét có Trợ lý AI cho bài làm (theo mẫu Tường học tập Ai), danh sách nhận xét và ô Viết nhận xét. */
+  const expanded = new Set(gv ? $$('details[data-review-fold][open]', el).map(node => node.dataset.reviewFold) : []);
   const cmtHtml = gv
-    ? `<section class="blk pd-cmt" id="pd-cmt" aria-label="Nhận xét riêng của giáo viên">
-      <header class="pd-review-heading"><h4>Nhận xét của giáo viên</h4><p class="meta">${p.by === 'hs' && (b.assignment?.agentReviewV2 === true || p.teacher?.notePrivate) ? 'Điểm và nhận xét đã duyệt được gửi vào kết quả cá nhân của học sinh.' : 'Cả lớp xem được bài và nhận xét đã chia sẻ. Điểm chỉ hiển thị cho chủ bài.'}</p>${p.by === "hs" && p.teacher?.approvedAt && p.studentToken?.length >= 16 ? `<button type="button" class="btn btn-sm btn-soft" data-pd="copy-student-result">${ic("copy","ic-sm")} Sao chép liên kết điểm riêng gửi cho học sinh</button>` : ""}</header>
+    ? `<section class="blk pd-cmt" id="pd-cmt" aria-label="Điểm và nhận xét của giáo viên">
+      ${manualReviewHtml(p, max, b)}
       <div id="pd-assist-slot"></div>
-      ${p.ai && !p.teacher?.assist?.a && !S.grading.has(p.id) ? `<details class="pd-review-history"><summary>${ic('sparkles','ic-sm')} Xem kết quả AI chấm và lỗi sai từng câu</summary>${aiPartsHtml(p, b)}</details>` : ''}
-      <div class="pd-review-manual"><label class="fld"><span>Viết nhận xét</span><textarea id="cm-text" class="inp" rows="3" maxlength="2000" placeholder="Viết nhận xét và gợi ý cách sửa cho học sinh…"></textarea></label><button type="button" class="btn btn-block" data-pd="cadd">Gửi nhận xét</button></div>
-      ${cms.length ? `<details class="pd-review-history pd-comment-history"><summary>Nhận xét đã gửi (${cms.length})</summary>${cmtList}</details>` : ''}
-      ${!p.teacher?.assist?.a && !p.teacher?.approvedAt && gradeState(p)!=='running' ? `<div class="pd-score-manual"><label class="fld"><span>Điểm / ${max}</span><input id="td-score" type="number" inputmode="decimal" step="0.25" min="0" max="${max}" value="${esc(isNum(p.teacher?.score) ? p.teacher.score : '')}" placeholder="Nhập điểm"></label><button type="button" class="btn btn-ghost" data-pd="save-score">Lưu điểm</button></div>
-      <p class="form-err" id="td-err" role="alert"></p>
-      <details class="pd-review-history pd-review-extra"><summary>${ic('clipck','ic-sm')} Chốt điểm kèm nhận xét riêng</summary><div class="pd-review-extra-body">
-        <label class="fld"><span>Nhận xét chốt của giáo viên</span><textarea id="td-note" rows="4" placeholder="Nhập nhận xét cuối cùng của thầy cô…">${esc(p.teacher?.note ?? (p.ai ? aiComment(p.ai) : ''))}</textarea></label>
-        ${p.ai ? `<button type="button" class="btn btn-sm btn-ai" data-pd="ai-note">✨ Lấy lại nhận xét của AI</button>` : ''}
-        <button type="button" class="btn btn-navy btn-block" data-pd="approve">${ic('check')} Duyệt điểm và nhận xét</button></div></details>
-      ` : ''}
-      <button type="button" class="btn btn-danger btn-block pd-review-delete" data-pd="delete">${ic('trash','ic-sm')} Xóa bài này</button>
-      </section>`
+      ${p.by === 'hs' && p.teacher?.approvedAt && p.studentToken?.length >= 16 && canManage(b) ? `<button type="button" class="btn btn-sm mark-copy" data-pd="copy-student-result">${ic('copy','ic-sm')} Sao chép liên kết điểm riêng</button>` : ''}
+      ${p.ai && !p.teacher?.assist?.a && !S.grading.has(p.id) ? `<details class="pd-review-history" data-review-fold="legacy"><summary>${ic('sparkles','ic-sm')} Xem phân tích từng câu</summary>${aiPartsHtml(p, b)}</details>` : ''}
+      <details class="pd-review-history pd-comment-history" data-review-fold="comments">
+        <summary>Nhận xét bổ sung${cms.length ? ' (' + cms.length + ')' : ''}</summary>
+        <div class="pd-review-manual">
+          <label class="fld"><span>Nhận xét bổ sung cho bài làm</span><textarea id="cm-text" class="inp" rows="3" maxlength="2000" placeholder="Viết thêm lời nhắn cho học sinh…"></textarea></label>
+          <p class="meta">Nhận xét bổ sung có thể hiển thị với cả lớp. Điểm đã lưu được giữ nguyên.</p>
+          <button type="button" class="btn btn-block" data-pd="cadd">Gửi nhận xét</button>
+        </div>${cmtList}
+      </details>
+      ${p.teacher?.approvedAt ? `<details class="pd-review-history" data-review-fold="similar"><summary>Chấm bài tập tương tự</summary>${teacherSimilarReviewHtml(p)}</details>` : ''}
+      <details class="pd-review-history mark-more" data-review-fold="options"><summary>Thao tác khác</summary>
+        <button type="button" class="btn btn-danger btn-block pd-review-delete" data-pd="delete">${ic('trash','ic-sm')} Xóa bài này</button>
+      </details>
+    </section>`
     : '';
   const ai = gv && p.teacher?.assist?.a ? null : p.ai;
   const grading = S.grading.has(p.id);
@@ -8087,13 +8188,15 @@ function drawSide() {
     ${!gv && detail.studentError ? `<p class="as-err" role="alert">${esc(detail.studentError)}</p>` : ''}
     ${!gv && detail.studentMessage ? `<p class="as-ok" role="status">${esc(detail.studentMessage)}</p>` : ''}
     ${cmtHtml}
-    ${gv ? teacherSimilarReviewHtml(p) : ''}
+
     <div class="row-between"><span></span><button class="btn btn-ghost" data-pd="close">Đóng</button></div>`;
   if (dirty) { if (keepNote != null && $('#td-note', el)) $('#td-note', el).value = keepNote; if (keepScore != null && $('#td-score', el)) $('#td-score', el).value = keepScore; }
+  if (gv) $$('details[data-review-fold]', el).forEach(fold => { fold.open = expanded.has(fold.dataset.reviewFold); });
   if (keepCm && $('#cm-text', el)) $('#cm-text', el).value = keepCm;
   const slot = $('#pd-assist-slot', el);
   if (slot) {
-    if (!detail.as || detail.as.id !== p.id) detail.as = assistMount(p); else asSync(detail.as, p);
+    if (!detail.as || detail.as.id !== p.id) detail.as = assistMount(p);
+    else { asSync(detail.as, p); asRender(detail.as); }
     slot.replaceWith(detail.as.el);
     if (keepFocus && detail.as.el.contains(keepFocus)) keepFocus.focus({ preventScroll: true });
   }
@@ -8152,46 +8255,51 @@ async function detailAct(a, src) {
   if (a === 'student-delete') { detail.m.close(); return studentDeletePost(p); }
   if (a === 'airtab') { const i = +src.dataset.i; detail.airTab = i; const box = $('#pd-air', detail.m.el); $$('[role=tab]', box).forEach((t, k) => t.setAttribute('aria-selected', String(k === i))); $$('.air-panel', box).forEach((x, k) => (x.hidden = k !== i)); return; }
   if (a === 'go-air') { $('#pd-air', detail.m.el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-  if (a === 'ai-use-score') { const inp = $('#td-score', detail.m.el); if (inp && p.ai) { inp.value = p.ai.diem; detail.dirty = true; inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); inp.focus({ preventScroll: true }); toast('Đã điền điểm AI đề xuất. Hãy kiểm tra và bấm Lưu điểm để xác nhận.'); } return; }
-  if (a === 'ai-ex-note') { const box = $('#cm-text', detail.m.el); if (box && p.ai) { const t = 'Bài tập luyện thêm cho em:\n' + airExercises(p.ai).map((x, i) => (i + 1) + ') ' + x.de).join('\n'); box.value = box.value.trim() ? box.value.trim() + '\n\n' + t : t; box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.focus({ preventScroll: true }); } return; }
+  if (a === 'ai-use-score') { const inp = $('#td-score', detail.m.el); if (inp && p.ai) { inp.value = p.ai.diem; detail.dirty = true; inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); inp.focus({ preventScroll: true }); toast('Đã điền điểm AI đề xuất. Hãy kiểm tra rồi duyệt điểm.'); } return; }
+  if (a === 'ai-ex-note') { const box = openExtraComment(detail.m.el); if (box && p.ai) { const t = 'Bài tập luyện thêm cho em:\n' + airExercises(p.ai).map((x, i) => (i + 1) + ') ' + x.de).join('\n'); box.value = box.value.trim() ? box.value.trim() + '\n\n' + t : t; box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.focus({ preventScroll: true }); } return; }
   if (a === 'stop') { ctlOf.get(id)?.abort(); return; }
-  if (isTeacherAnnouncement(p) && ['grade','save-score','approve','cadd','ai-use-score','ai-ex-note'].includes(a)) return;
+  if (isTeacherAnnouncement(p) && ['grade','approve','cadd','ai-use-score','ai-ex-note'].includes(a)) return;
   if (a === 'like') { const likes = tmeta(p).likes || []; await patchTeacher(p, { likes: likes.includes(S.meId) ? likes.filter((x) => x !== S.meId) : [...likes, S.meId] }); return; }
   if (a === 'cadd') {
-    const t = $('#cm-text', detail.m.el); const text = (t?.value || '').trim();
+    const session = detail;
+    const t = $('#cm-text', session.m.el); const text = (t?.value || '').trim();
     if (!text) { t?.focus(); return; }
-    t.value = '';
+    if (src.disabled) return;
+    src.disabled = true;
     const c = { id: uid('m'), by: S.meId, name: ME()?.name || 'Giáo viên', text: text.slice(0, 2000), at: now() };
-    if (await patchTeacher(p, { comments: [...(tmeta(p).comments || []), c] })) toast('Đã gửi nhận xét.');
+    try {
+      if (await patchTeacher(p, { comments: [...(tmeta(p).comments || []), c] })) {
+        const current = $('#cm-text', session.m.el);
+        if (current?.value.trim() === text) current.value = '';
+        toast('Đã gửi nhận xét.');
+      }
+    } finally { src.disabled = false; }
     return;
   }
   if (a === 'cdel') { const cid = src?.dataset.cid; await patchTeacher(p, { comments: (tmeta(p).comments || []).filter((c) => c.id !== cid) }); return; }
   if (a === 'ai-note') { const t = $('#td-note', detail.m.el); if (t && p.ai) { t.value = aiComment(p.ai); detail.dirty = true; t.focus(); } return; }
-  if (a === 'save-score') {
-    const inp = $('#td-score', detail.m.el), err = $('#td-err', detail.m.el);
-    if (!inp) return;
+  if (a === 'approve') {
+    const session = detail;
+    const inp = $('#td-score', session.m.el), err = $('#td-err', session.m.el);
+    if (!inp || src.disabled || p.teacher?.assist?.a || gradeState(p) === 'running' || gradeState(p) === 'approved') return;
     const max = b.assignment?.maxScore || 10;
     const raw = inp.value.trim().replace(',', '.');
     const sc = Number(raw);
     if (!raw || !Number.isFinite(sc) || sc < 0 || sc > max) {
-      if (err) err.textContent = 'Điểm phải nằm trong khoảng từ 0 đến ' + max + '.';
+      err.textContent = 'Nhập điểm từ 0 đến ' + max + '.';
       inp.focus(); return;
     }
-    if (err) err.textContent = '';
+    err.textContent = '';
     const value = Math.round(sc * 4) / 4;
-    const ok = await patchTeacher(p, { score: value, approvedAt: now(), by: S.meId });
-    if (ok) { detail.dirty = false; toast('Đã lưu điểm ' + fmt(value) + '/' + max + ' cho ' + p.studentName + '.'); }
-    return;
-  }
-  if (a === 'approve') {
-    const max = b.assignment?.maxScore || 10;
-    const raw = $('#td-score', detail.m.el).value.replace(',', '.');
-    const sc = parseFloat(raw);
-    if (!(sc >= 0 && sc <= max)) { $('#td-err', detail.m.el).textContent = 'Điểm cần từ 0 đến ' + max + '.'; return; }
-    const note = $('#td-note', detail.m.el).value.trim();
-    detail.dirty = false;
-    const ok = await patchTeacher(p, { score: Math.round(sc * 4) / 4, note, approvedAt: now(), by: S.meId });
-    if (ok) toast('Đã duyệt điểm ' + fmt(Math.round(sc * 4) / 4) + ' và nhận xét cho ' + p.studentName + '.');
+    const note = $('#td-note', session.m.el).value.trim();
+    src.disabled = true;
+    try {
+      const ok = await patchTeacher(p, { score: value, ...(note ? { note } : {}), approvedAt: now(), by: S.meId });
+      if (ok) {
+        if (detail === session) session.dirty = false;
+        toast('Đã duyệt điểm ' + fmt(value) + '/' + max + (note ? ' và nhận xét' : '') + ' cho ' + p.studentName + '.');
+      }
+    } finally { src.disabled = false; }
     return;
   }
   if (a === 'delete') {
@@ -8204,7 +8312,7 @@ async function detailAct(a, src) {
 }
 
 /* ================= Trợ lý AI cho bài làm (chỉ giáo viên) =================
-   Theo mẫu Tường học tập Ai: 1. Chat và đánh giá, 2. Giáo viên duyệt, 3. Luyện tập, 4. Tiến bộ.
+   Phiếu điểm luôn ở trên. Giá trị 1 đóng công cụ phụ, 0 mở AI, 2 luyện tập, 3 tiến bộ.
    AI chạy trên máy chủ bằng khóa Gemini chung. Dữ liệu lưu ở teacher.assist của bài; máy chủ không gửi phần này cho học sinh.
    Khung trợ lý giữ trạng thái riêng nên chữ đang gõ không mất khi bài được cập nhật. */
 ICONS.sparkles = '<path d="M9.9 15.5a2 2 0 0 0-1.4-1.4l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/><path d="M20 3v4M22 5h-4M4 17v2M5 18H3"/>';
@@ -8213,7 +8321,16 @@ ICONS.bookopen = '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 
 ICONS.trend = '<path d="M22 7l-8.5 8.5-5-5L2 17M16 7h6v6"/>';
 ICONS.chatsq = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
 ICONS.save = '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>';
-const AS_STEPS = [['sparkles', 'Chat và đánh giá'], ['clipck', 'Giáo viên duyệt'], ['bookopen', 'Luyện tập'], ['trend', 'Tiến bộ']];
+const AS_TOOLS = [[0, 'sparkles', 'Trợ lý AI'], [2, 'bookopen', 'Luyện tập'], [3, 'trend', 'Tiến bộ']];
+function analysisLabel(errors, approved) {
+  const remaining = errors.filter(needsConclusion).length;
+  return !approved && remaining ? 'Cần kiểm tra ' + remaining + ' lỗi trước khi duyệt'
+    : 'Xem phân tích của AI' + (errors.length ? ' (' + errors.length + ' lỗi)' : '');
+}
+function needsConclusion(e) {
+  return !['confirmed', 'rejected', 'insufficient'].includes(e.decision) ||
+    (e.decision === 'confirmed' && (!String(e.teacherCause || '').trim() || !String(e.verificationEvidence || '').trim()));
+}
 const AS_PROMPTS = ['Chỉ ra lỗi trong bài', 'Gợi ý nhận xét cho học sinh', 'Hỏi để xác minh nguyên nhân'];
 const AS_VERDICT = { remains: 'Còn mắc lỗi', improving: 'Đang cải thiện', resolved: 'Đã khắc phục' };
 const AS_LEVEL = { foundation: 'Củng cố', application: 'Vận dụng', transfer: 'Mở rộng' };
@@ -8408,17 +8525,16 @@ async function asAddAnswers(as, incoming) {
 function assistMount(p) {
   const b = getBoard(p.boardId);
   const saved = asSaved(p);
-  const step = saved?.a ? 1 : 0;
   const as = {
-    id: p.id, el: document.createElement('section'), step,
+    id: p.id, el: document.createElement('section'), step: 1,
     ctx: { ...asDefaults(b), ...(saved?.ctx || {}) }, media: saved?.media !== false, draft: '',
     a: asLocal(saved?.a || null), base: canon(saved), busy: '', pending: '', err: '', msg: '', conn: '',
     ext: false, dirty: false, contextDirty: false, similar: { ...asSimilarDefaults(), ...clone(saved?.similar || {}) }, similarDirty: false,
     submissions: [], submissionsLoaded: false, submissionsLoading: false,
-    att: { ex: '', resp: '', ev: '', verdict: '' }, ctl: null, open: { ctx: true },
+    att: { ex: '', resp: '', ev: '', verdict: '' }, ctl: null, open: { ctx: false },
   };
   as.el.className = 'as';
-  as.el.setAttribute('aria-label', 'Trợ lý AI cho bài làm');
+  as.el.setAttribute('aria-label', 'Chấm bài và công cụ hỗ trợ');
   as.el.addEventListener('click', (e) => { const t = e.target.closest('[data-as]'); if (t && as.el.contains(t)) asAct(as, t.dataset.as, t); });
   as.el.addEventListener('input', (e) => asField(as, e.target, false));
   as.el.addEventListener('change', (e) => {
@@ -8462,7 +8578,18 @@ function asField(as, el, commit) {
     }
   } else if (as.a) {
     as.dirty = true;
-    if (k === 'err') { const e = as.a.analysis.errors.find((x) => x.id === id); if (e) e[prop] = v; if (commit && prop === 'decision') asRender(as); }
+    if (k === 'err') {
+      const errors = as.a.analysis.errors;
+      const e = errors.find(item => item.id === id);
+      if (e) e[prop] = v;
+      as.err = '';
+      $('.as-err[role="alert"]', as.el)?.remove();
+      if (commit && prop === 'decision') asRender(as);
+      else {
+        const summary = $('.mark-check > summary', as.el);
+        if (summary) summary.textContent = analysisLabel(errors, false);
+      }
+    }
     else if (k === 'review') as.a.review[id] = v;
     else if (k === 'practice' && as.a.practice) as.a.practice[id] = v;
     else if (k === 'ex' && as.a.practice) { const x = as.a.practice.exercises.find((y) => y.id === id); if (x) x[prop] = v; }
@@ -8550,7 +8677,16 @@ async function asAct(as, a, t) {
       if (!await asPersist(as, {})) throw new Error('Chưa lưu được đáp án. Hãy kiểm tra kết nối rồi thử lại.');
       as.msg = 'Đã lưu đáp án riêng của giáo viên.';
     });
-    case 'step': as.step = +t.dataset.i; as.err = ''; as.msg = ''; asRender(as); if (as.step === 2 && !as.submissionsLoaded) await asLoadSubmissions(as); return;
+    case 'step': {
+      const target = +t.dataset.i;
+      as.step = as.step === target ? 1 : target;
+      as.err = ''; as.msg = ''; asRender(as);
+      const toggle = $('.mark-tools [data-i="' + target + '"]', as.el);
+      toggle?.focus({preventScroll:true});
+      toggle?.scrollIntoView({block: as.step === 1 ? 'nearest' : 'start'});
+      if (as.step === 2 && !as.submissionsLoaded) await asLoadSubmissions(as);
+      return;
+    }
     case 'reload-subs': await asLoadSubmissions(as); return;
     case 'reload': asAdopt(as, asSaved(p)); return;
     case 'ping': return run('ping', async () => { const r = await asCall(as, 'ping', {}); as.conn = 'Đã nhận phản hồi từ ' + r.model + '. AI sẵn sàng cho chat và đánh giá tại đây.'; });
@@ -8576,10 +8712,19 @@ async function asAct(as, a, t) {
     }
     case 'use-fb': {
       const m = (asSaved(p)?.chat?.messages || []).find((x) => x.id === t.dataset.mid); if (!m) return;
-      const box = detail && $('#cm-text', detail.m.el);
-      if (box) { box.value = m.feedback; box.scrollIntoView({ block: 'center', behavior: 'smooth' }); box.focus({ preventScroll: true }); }
-      as.msg = 'Đã đưa gợi ý vào ô Viết nhận xét bên dưới. Kiểm tra, chỉnh sửa rồi bấm Gửi nhận xét.';
-      asRender(as); return;
+      as.step = 1;
+      const root = detail?.m.el;
+      const field = root && $('#td-note', root);
+      if (as.a?.review.status === 'draft') {
+        as.a.review.feedback = m.feedback.slice(0, 2000); as.dirty = true;
+      } else if (field) {
+        field.value = m.feedback; detail.dirty = true;
+      }
+      as.msg = 'Đã điền gợi ý. Hãy kiểm tra trước khi gửi.';
+      asRender(as);
+      const box = as.a?.review.status === 'draft' ? $('[data-asf="review.feedback"]', as.el) : field || (root && openExtraComment(root));
+      if (box) { box.value = m.feedback.slice(0, 2000); box.focus({preventScroll:true}); box.scrollIntoView({block:'center'}); }
+      return;
     }
     case 'analyze':
     case 'regrade': {
@@ -8611,52 +8756,65 @@ async function asAct(as, a, t) {
       asRender(as);
       return;
     }
-    case 'approve': return run('save', async () => {
-      const x = as.a;
-      for (const e of x.analysis.errors) {
-        if (!['confirmed', 'rejected', 'insufficient'].includes(e.decision)) throw new Error('Hãy chọn kết luận cho từng lỗi trước khi duyệt.');
-        if (e.decision === 'confirmed' && (!String(e.teacherCause).trim() || !String(e.verificationEvidence).trim())) throw new Error('Lỗi được xác nhận cần nguyên nhân do thầy cô kết luận và căn cứ kiểm chứng.');
-      }
-      const fb = String(x.review.feedback || '').trim();
-      if (!fb) throw new Error('Hãy viết nhận xét trước khi duyệt.');
-      const raw = String(x.review.score ?? '').trim().replace(',', '.');
-      const v2 = !!x.analysis?.maxScore || asSaved(p)?.agentReview?.v2 || b.assignment?.agentReviewV2 === true;
-      let sc = raw === '' ? (v2 ? p.teacher?.score : finalScore(p)) : Number(raw);
-      if (sc == null) throw new Error('Bài chưa có điểm. Hãy nhập điểm do thầy cô quyết định.');
-      if (!(sc >= 0 && sc <= max)) throw new Error('Điểm cần từ 0 đến ' + max + '.');
-      if (asSaved(p)?.agentReview && !b.demo && (p.by==='hs' || CAP.unifiedReview)) {
-        if (canon(asSaved(p)) !== as.base) throw new Error('Bản nháp vừa thay đổi. Hãy tải bản đã lưu rồi thử lại.');
-        if (x.id !== asSaved(p)?.a?.id && !await asPersist(as, { a: asNorm(x) }))
-          throw new Error('Chưa lưu được bản nháp để duyệt.');
-        const current = getPost(p.id);
-        const r = await api('agent_review', {
-          operation: 'approve', post_id: p.id, draft_id: x.id, draft_revision: asSaved(current)?.a?.revision || '',
-          decisions: x.analysis.errors.map(({ id, decision, teacherCause, verificationEvidence }) => ({ id, decision, teacherCause, verificationEvidence })),
-          feedback: fb, score: sc,
-        });
-        adoptTeacherPatch(p.id, current.teacher, r.teacher);
-        asAdopt(as, r.teacher.assist);
-        if (detail?.id === p.id) detail.dirty = false;
-        const queued = r.teacher.assist.agentReview.kind === 'practice';
-        if (queued) { as.step = 2; wakeAgentReview(); }
-        as.msg = 'Đã công bố điểm và nhận xét trong kết quả của học sinh.' +
-          (queued ? ' AI đang chờ soạn luyện tập theo lỗi đã xác minh.' : '');
+    case 'approve': {
+      if (!as.a || as.a.review.status === 'approved' || as.ext) return;
+      const unresolved = as.a.analysis.errors.find(needsConclusion);
+      if (unresolved) {
+        as.open.analysis = true;
+        as.err = unresolved.decision === 'confirmed' ? 'Bổ sung nguyên nhân và căn cứ kiểm chứng.' : 'Chọn kết luận cho từng lỗi trước khi duyệt.';
+        asRender(as);
+        const key = unresolved.decision !== 'confirmed' ? 'decision' : !String(unresolved.teacherCause || '').trim() ? 'teacherCause' : 'verificationEvidence';
+        const missing = $$('[data-asf]', as.el).find(el => el.dataset.asf === 'err.' + unresolved.id + '.' + key);
+        missing?.focus({preventScroll:true});
+        missing?.scrollIntoView({block:'center'});
         return;
       }
-      sc = Math.round(sc * 4) / 4;
-      const at = now();
-      const next = { ...asNorm(x), review: { status: 'approved', feedback: fb, score: sc, by: S.meId, byName: ME()?.name || 'Giáo viên', at } };
-      as.a = asLocal(next); as.dirty = false;
-      if (detail) detail.dirty = false;
-      if (!await asPersist(as, { a: next }, { score: sc, note: fb, approvedAt: at, by: S.meId, notePrivate:true }))
-        throw new Error('Chưa lưu được nhận xét đã duyệt.');
-      as.msg = 'Đã duyệt nhận xét và lưu điểm ' + fmt(sc) + '/' + max + '. Học sinh thấy nhận xét này khi mở bài.';
-    });
+      as.step = 1;
+      return run('save', async () => {
+        const x = as.a;
+        const fb = String(x.review.feedback || '').trim();
+        if (!fb) throw new Error('Hãy viết nhận xét trước khi duyệt.');
+        const raw = String(x.review.score ?? '').trim().replace(',', '.');
+        const v2 = !!x.analysis?.maxScore || asSaved(p)?.agentReview?.v2 || b.assignment?.agentReviewV2 === true;
+        let sc = raw === '' ? (v2 ? p.teacher?.score : finalScore(p)) : Number(raw);
+        if (sc == null) throw new Error('Bài chưa có điểm. Hãy nhập điểm do thầy cô quyết định.');
+        if (!(sc >= 0 && sc <= max)) throw new Error('Điểm cần từ 0 đến ' + max + '.');
+        if (asSaved(p)?.agentReview && !b.demo && (p.by==='hs' || CAP.unifiedReview)) {
+          if (canon(asSaved(p)) !== as.base) throw new Error('Bản nháp vừa thay đổi. Hãy tải bản đã lưu rồi thử lại.');
+          if (x.id !== asSaved(p)?.a?.id && !await asPersist(as, { a: asNorm(x) }))
+            throw new Error('Chưa lưu được bản nháp để duyệt.');
+          const current = getPost(p.id);
+          const r = await api('agent_review', {
+            operation: 'approve', post_id: p.id, draft_id: x.id, draft_revision: asSaved(current)?.a?.revision || '',
+            decisions: x.analysis.errors.map(({ id, decision, teacherCause, verificationEvidence }) => ({ id, decision, teacherCause, verificationEvidence })),
+            feedback: fb, score: sc,
+          });
+          adoptTeacherPatch(p.id, current.teacher, r.teacher);
+          asAdopt(as, r.teacher.assist);
+          if (detail?.id === p.id) detail.dirty = false;
+          const queued = r.teacher.assist.agentReview.kind === 'practice';
+          as.open.analysis = false;
+          if (queued) wakeAgentReview();
+          as.msg = 'Đã công bố điểm và nhận xét trong kết quả của học sinh.' +
+            (queued ? ' AI đang chờ soạn luyện tập theo lỗi đã xác minh.' : '');
+          return;
+        }
+        sc = Math.round(sc * 4) / 4;
+        const at = now();
+        const next = { ...asNorm(x), review: { status: 'approved', feedback: fb, score: sc, by: S.meId, byName: ME()?.name || 'Giáo viên', at } };
+        if (!await asPersist(as, { a: next }, { score: sc, note: fb, approvedAt: at, by: S.meId, notePrivate:true }))
+          throw new Error('Chưa lưu được nhận xét đã duyệt.');
+        as.a = asLocal(next); as.dirty = false;
+        if (detail?.id === p.id) detail.dirty = false;
+        as.open.analysis = false;
+        as.msg = 'Đã gửi điểm và nhận xét cho học sinh.';
+      });
+    }
     case 'copy-fb': {
       const x = as.a; if (!x) return;
       return copy(['NHẬN XÉT CỦA GIÁO VIÊN', 'Học sinh: ' + p.studentName, 'Bài: ' + (b.assignment?.title || b.name), x.review.feedback, x.review.score !== '' ? 'Điểm: ' + fmt(+x.review.score) + '/' + max : '', 'Giáo viên: ' + x.review.byName].filter(Boolean).join('\n\n'), 'Đã sao chép nhận xét đã duyệt để gửi riêng cho học sinh.');
     }
-    case 'redo': as.a = { ...clone(as.a), id: uid('a'), practice: null, review: { ...as.a.review, status: 'draft', by: '', byName: '', at: 0 } }; as.dirty = true; as.msg = 'Đã mở bản nhận xét mới. Bản đã duyệt trước được giữ trong lịch sử khi lưu.'; asRender(as); return;
+    case 'redo': as.step = 1; as.a = { ...clone(as.a), id: uid('a'), practice: null, review: { ...as.a.review, status: 'draft', by: '', byName: '', at: 0 } }; as.dirty = true; as.msg = 'Đã mở bản nhận xét mới. Bản đã duyệt trước được giữ trong lịch sử khi lưu.'; asRender(as); return;
     case 'similar-mode':
       if (as.similar.status !== 'assigned') {
         as.similar.mode = t.dataset.mode;
@@ -8788,7 +8946,7 @@ function asProgress(p) {
 }
 function asRender(as) {
   const ae = document.activeElement;
-  const fk = ae && as.el.contains(ae) ? ae.dataset?.asf || ae.dataset?.as : null;
+  const fk = ae && as.el.contains(ae) ? ae.dataset?.asf || (ae.dataset?.as !== 'step' && ae.dataset?.as) : null;
   const sel = fk && typeof ae.selectionStart === 'number' ? [ae.selectionStart, ae.selectionEnd] : null;
   as.el.innerHTML = asHtml(as);
   if (fk) {
@@ -8796,6 +8954,7 @@ function asRender(as) {
     if (n) { n.focus({ preventScroll: true }); try { if (sel) n.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
   }
   const log = $('.as-log', as.el); if (log) log.scrollTop = log.scrollHeight;
+  if (as.err) $('.as-err', as.el)?.scrollIntoView({block:'nearest'});
 }
 
 /* Keep the editable source separate from the typeset assignment. */
@@ -8920,11 +9079,40 @@ function asHtml(as) {
   const state = gradeState(p);
   const gradeButton = state === 'running' ? '<p class="as-busy" role="status">AI đang chấm…</p>'
     : canQueue(p,b) ? `<button type="button" class="btn as-primary as-block" data-as="analyze" ${dis(off)}>${ic('sparkles')}${state==='failed'?'Thử lại':job?.status==='pending' && v2Enabled?'Chấm ngay':'Chấm bằng AI'}</button>`
-    : state==='ready' && !b.archived && !b.trashed ? `<details class="as-sub"><summary>Tùy chọn chấm</summary><button type="button" class="btn as-btn" data-as="regrade" ${dis(off)}>Chấm lại bằng AI</button></details>` : '';
+    : state==='ready' && !b.archived && !b.trashed ? `<button type="button" class="btn as-btn" data-as="regrade" ${dis(off)}>Chấm lại bằng AI</button>` : '';
   const agentNotice = practiceJob && agentStatus ? `<div class="as-warn" role="status">${esc(agentStatus)} ${reviewJobKind(p,true) ? `<button type="button" class="btn btn-sm as-btn" data-as="gen-prac" ${dis(lock)}>Thử lại</button>` : ''}</div>` : '';
   const fs = finalScore(p);
   const when = (t) => (t ? new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
   const busyLine = { answers: 'Đang đọc tệp đáp án…', analyze: 'AI đang đọc bài và phân tích…', practice: 'AI đang soạn bài luyện tập…', similar: 'AI đang tạo bộ bài tương tự…', ping: 'Đang kiểm tra kết nối AI…', save: 'Đang lưu…' }[as.busy];
+  let review = '';
+  if (x) {
+    const an = x.analysis;
+    const ed = dis(lock || approved);
+    const suggested = v2Draft ? asSuggestedScore(an, p, max) : null;
+    const analysis = `<details class="mark-check" data-asd="analysis" ${as.open.analysis ? 'open' : ''}>
+      <summary>${analysisLabel(an.errors, approved)}</summary>
+      <div class="as-sec">
+      <div class="as-card"><p class="as-eyebrow">AI · ${esc(x.model || '')} · ${when(x.at)}</p><h4>Nhận định từ bài làm</h4><p>${esc(an.summary)}</p>${an.strengths?.length ? `<strong>Điểm làm tốt</strong><ul>${an.strengths.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>` : ''}${an.limitations?.length ? `<div class="as-warn"><strong>Phần AI chưa đủ căn cứ</strong><ul>${an.limitations.map((v) => `<li>${esc(v)}</li>`).join('')}</ul></div>` : ''}</div>
+        <p class="as-help">Thầy cô hỏi học sinh hoặc đối chiếu bài làm để xác minh giả thuyết. Xác nhận lỗi cần nguyên nhân do thầy cô kết luận và căn cứ cụ thể.</p>
+        ${!an.errors.length ? '<p>AI chưa chỉ ra lỗi có căn cứ. Thầy cô vẫn cần kiểm tra bài và nhận xét trước khi duyệt.</p>' : ''}
+        ${an.errors.map((e, i) => `<article class="as-card"><div class="as-head"><h4>${i + 1}. ${esc(e.title)}</h4><span class="as-chip">${esc(e.skill)}</span></div>
+          <dl><dt>Bằng chứng trong bài</dt><dd>${esc(e.evidence)}</dd><dt>Giả thuyết nguyên nhân</dt><dd>${esc(e.hypothesis)} <small>(AI tự ước lượng mức tin cậy: ${AS_CONF[e.confidence] || 'vừa'})</small></dd><dt>Câu hỏi kiểm chứng</dt><dd>${esc(e.verificationQuestion)}</dd><dt>Hướng khắc phục</dt><dd>${esc(e.remediation)}</dd></dl>
+          <label class="as-lbl">Kết luận của giáo viên<select data-asf="err.${esc(e.id)}.decision" ${ed}>${[['pending', 'Chưa kiểm chứng'], ['confirmed', 'Xác nhận lỗi và nguyên nhân'], ['insufficient', 'Chưa đủ căn cứ'], ['rejected', 'Loại bỏ nhận định của AI']].map(([k, v]) => `<option value="${k}" ${e.decision === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+          ${e.decision === 'confirmed' ? `<label class="as-lbl">Nguyên nhân đã xác minh<textarea data-asf="err.${esc(e.id)}.teacherCause" rows="2" maxlength="1200" placeholder="Kết luận của thầy cô sau khi kiểm chứng…" ${ed}>${esc(e.teacherCause)}</textarea></label><label class="as-lbl">Căn cứ kiểm chứng / câu trả lời của học sinh<textarea data-asf="err.${esc(e.id)}.verificationEvidence" rows="2" maxlength="1200" placeholder="Học sinh giải thích gì? Bước nào trong bài xác nhận nguyên nhân?" ${ed}>${esc(e.verificationEvidence)}</textarea></label>` : ''}
+        </article>`).join('')}
+        ${v2Draft && (suggested != null || an.scoreReason) ? `<div class="as-card"><strong>${suggested == null ? 'AI chưa đủ căn cứ đề xuất điểm' : 'Điểm AI đề xuất · ' + fmt(suggested) + ' / ' + fmt(max)}</strong>${an.scoreReason ? `<p>${esc(an.scoreReason)}</p>` : ''}</div>` : ''}
+      </div></details>`;
+    review = approved
+      ? `${reviewedMark(x.review.score === '' ? p.teacher?.score : x.review.score, max, x.review.feedback)}
+         <div class="mark-actions"><button type="button" class="btn btn-sm as-btn" data-as="copy-fb" ${dis(lock)}>${ic('copy','ic-sm')} Sao chép nhận xét</button><button type="button" class="btn btn-sm as-btn" data-as="redo" ${dis(lock)}>${ic('pencil','ic-sm')} Sửa bản mới</button></div>${analysis}`
+      : `<div class="mark-editor">
+          ${reviewFields(max, x.review.score, x.review.feedback, true, ed)}
+          ${suggested != null ? `<div class="mark-hint">AI đề xuất ${fmt(suggested)}/${fmt(max)} <button type="button" class="btn btn-sm as-btn" data-as="use-suggested-score" ${ed}>Dùng điểm này</button></div>` : ''}
+          ${analysis}
+          ${!v2Draft && fs != null ? `<p class="meta">Để trống điểm để giữ ${fmt(fs)}/${max}.</p>` : ''}
+          <div class="mark-actions"><button type="button" class="btn as-btn" data-as="save-a" ${ed}>${ic('save','ic-sm')} Lưu nháp</button><button type="button" class="btn mark-submit" data-as="approve" ${ed}>${ic('check')} Duyệt và gửi</button></div>
+        </div>`;
+  }
   let body = '';
   if (as.step === 0) {
     body = `<section class="as-chat" aria-label="Chat AI trong phần nhận xét">
@@ -8946,30 +9134,10 @@ function asHtml(as) {
       <label class="as-chk"><input type="checkbox" data-asf="media" ${as.media ? 'checked' : ''} ${dis(lock)}>Gửi kèm ảnh bài làm</label>
       <p class="as-help">AI đọc riêng bài làm của học sinh và các tệp đáp án thầy cô đã thêm ở trên. Phần bổ sung bên dưới dành cho nội dung bài làm học sinh cần gõ lại. Kiểm tra phần đáp án đã đọc trước khi gửi cho AI.</p>
     </div></details>
-      ${x ? '<p class="as-help">Mở mục Giáo viên duyệt để kiểm tra kết quả.</p>' : ''}`;
-  } else if (as.step === 1) {
-    if (!x) body = '<p class="as-empty">Bản nháp sẽ hiện ở đây sau khi chấm.</p>';
-    else {
-      const an = x.analysis; const ed = dis(lock || approved);
-      const suggested = v2Draft ? asSuggestedScore(an, p, max) : null;
-      body = `<div class="as-card"><p class="as-eyebrow">AI · ${esc(x.model || '')} · ${when(x.at)}</p><h4>Nhận định từ bài làm</h4><p>${esc(an.summary)}</p>${an.strengths?.length ? `<strong>Điểm làm tốt</strong><ul>${an.strengths.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>` : ''}${an.limitations?.length ? `<div class="as-warn"><strong>Phần AI chưa đủ căn cứ</strong><ul>${an.limitations.map((v) => `<li>${esc(v)}</li>`).join('')}</ul></div>` : ''}</div>
-        <p class="as-help">Thầy cô hỏi học sinh hoặc đối chiếu bài làm để xác minh giả thuyết. Xác nhận lỗi cần nguyên nhân do thầy cô kết luận và căn cứ cụ thể.</p>
-        ${!an.errors.length ? '<p>AI chưa chỉ ra lỗi có căn cứ. Thầy cô vẫn cần kiểm tra bài và nhận xét trước khi duyệt.</p>' : ''}
-        ${an.errors.map((e, i) => `<article class="as-card"><div class="as-head"><h4>${i + 1}. ${esc(e.title)}</h4><span class="as-chip">${esc(e.skill)}</span></div>
-          <dl><dt>Bằng chứng trong bài</dt><dd>${esc(e.evidence)}</dd><dt>Giả thuyết nguyên nhân</dt><dd>${esc(e.hypothesis)} <small>(AI tự ước lượng mức tin cậy: ${AS_CONF[e.confidence] || 'vừa'})</small></dd><dt>Câu hỏi kiểm chứng</dt><dd>${esc(e.verificationQuestion)}</dd><dt>Hướng khắc phục</dt><dd>${esc(e.remediation)}</dd></dl>
-          <label class="as-lbl">Kết luận của giáo viên<select data-asf="err.${esc(e.id)}.decision" ${ed}>${[['pending', 'Chưa kiểm chứng'], ['confirmed', 'Xác nhận lỗi và nguyên nhân'], ['insufficient', 'Chưa đủ căn cứ'], ['rejected', 'Loại bỏ nhận định của AI']].map(([k, v]) => `<option value="${k}" ${e.decision === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-          ${e.decision === 'confirmed' ? `<label class="as-lbl">Nguyên nhân đã xác minh<textarea data-asf="err.${esc(e.id)}.teacherCause" rows="2" maxlength="1200" placeholder="Kết luận của thầy cô sau khi kiểm chứng…" ${ed}>${esc(e.teacherCause)}</textarea></label><label class="as-lbl">Căn cứ kiểm chứng / câu trả lời của học sinh<textarea data-asf="err.${esc(e.id)}.verificationEvidence" rows="2" maxlength="1200" placeholder="Học sinh giải thích gì? Bước nào trong bài xác nhận nguyên nhân?" ${ed}>${esc(e.verificationEvidence)}</textarea></label>` : ''}
-        </article>`).join('')}
-        ${v2Draft && (suggested != null || an.scoreReason) ? `<div class="as-card"><strong>${suggested == null ? 'AI chưa đủ căn cứ đề xuất điểm' : 'Điểm AI đề xuất · ' + fmt(suggested) + ' / ' + fmt(max)}</strong>${an.scoreReason ? `<p>${esc(an.scoreReason)}</p>` : ''}${!approved && suggested != null ? `<button type="button" class="btn btn-sm as-btn" data-as="use-suggested-score" ${ed}>Dùng điểm đề xuất</button>` : ''}</div>` : ''}
-        <label class="as-lbl">Nhận xét gửi học sinh<textarea data-asf="review.feedback" rows="4" maxlength="2000" ${ed}>${esc(x.review.feedback)}</textarea></label>
-        <label class="as-lbl">Điểm do giáo viên quyết định / ${max}<input data-asf="review.score" type="number" inputmode="decimal" min="0" max="${max}" step="0.25" value="${esc(x.review.score)}" ${ed}></label>
-        ${!approved ? `<p class="as-help">${v2Draft ? 'Thầy cô kiểm tra điểm, nhận xét và kết luận nguyên nhân trước khi duyệt. Kết quả sẽ được gửi vào mục xem điểm riêng của học sinh.' : 'Để trống sẽ giữ điểm hiện có' + (fs != null ? ' (' + fmt(fs) + '/' + max + ')' : '') + '. Học sinh thấy nhận xét và điểm sau khi duyệt.'}</p>` : ''}
-        <div class="as-row">${!approved ? `<button type="button" class="btn as-btn" data-as="save-a" ${dis(lock)}>${ic('save')}Lưu bản nháp</button><button type="button" class="btn as-primary" data-as="approve" ${dis(lock)}>${ic('clipck')}${v2Draft ? 'Duyệt và công bố điểm, nhận xét' : 'Duyệt nhận xét và lưu điểm'}</button>` : `<button type="button" class="btn as-btn" data-as="copy-fb" ${dis(lock)}>${ic('copy')}Sao chép nhận xét đã duyệt</button><button type="button" class="btn as-btn" data-as="redo" ${dis(lock)}>Chỉnh nhận xét thành bản mới</button>`}</div>
-        ${approved ? `<p class="as-ok">${esc(x.review.byName)} đã duyệt lúc ${when(x.review.at)}. Điểm: ${x.review.score === '' ? 'chưa đặt' : fmt(+x.review.score) + '/' + max}.</p>` : ''}`;
-    }
+    `;
   } else if (as.step === 2) {
     const similarHtml = asSimilarHtml(as);
-    if (!x || !approved) body = similarHtml + '<p class="as-empty">Tính năng luyện tập theo lỗi cần thầy cô kiểm chứng và duyệt nhận xét ở bước 2. Bạn vẫn có thể dùng công cụ tạo bài tập tương tự bên trên mà không cần chờ bước này.</p>';
+    if (!x || !approved) body = similarHtml + '<p class="as-empty">Duyệt nhận xét để giao bài luyện theo lỗi. Thầy cô có thể tạo bài tương tự ngay.</p>';
     else {
       const conf = x.analysis.errors.filter((e) => e.decision === 'confirmed');
       const pr = x.practice; const assigned = pr?.status === 'assigned'; const ed = dis(lock || assigned);
@@ -8989,7 +9157,7 @@ function asHtml(as) {
           <div class="as-row">${!assigned ? `<button type="button" class="btn as-btn" data-as="save-prac" ${dis(lock)}>${ic('save')}Lưu luyện tập nháp</button><button type="button" class="btn as-primary" data-as="assign" ${dis(lock)}>${ic('check')}Duyệt và giao luyện tập</button>` : `<button type="button" class="btn as-primary" data-as="dl-sheet">${ic('download')}Tải phiếu cho học sinh</button><button type="button" class="btn as-btn" data-as="copy-sheet">${ic('copy')}Sao chép phiếu luyện tập</button><button type="button" class="btn as-btn" data-as="step" data-i="3">${ic('trend')}Ghi nhận tiến bộ</button>`}</div>
           <p class="as-help">“Giao luyện tập” lưu phiên bản đã duyệt. Học sinh mở bài đã nộp sẽ thấy đề và ô làm bài bên dưới để nộp trực tiếp. Thầy cô vẫn có thể tải hoặc sao chép phiếu; đáp án mẫu được giữ riêng.</p>` : ''}</div>`;
     }
-  } else {
+  } else if (as.step === 3) {
     const pr = x?.practice; const exSel = pr?.exercises.find((e) => e.id === as.att.ex);
     const skillOf = (id) => x?.analysis.errors.find((e) => e.id === id)?.skill || '';
     const rows = asProgress(p);
@@ -9010,22 +9178,25 @@ function asHtml(as) {
       ${saved.history?.length ? `<details class="as-sub"><summary>Lịch sử chấm và nhận xét (${saved.history.length} phiên bản)</summary><div class="as-hist">${[...saved.history].reverse().map((h) => `<article><strong>${esc(h.review?.byName || '')} · ${when(h.review?.at)}</strong><p>${esc(h.review?.feedback || '')}</p><small>${h.practice?.attempts?.length || 0} lượt luyện tập đã kiểm tra</small></article>`).join('')}</div></details>` : ''}`;
   }
   if (as.step === 2) body += asSubmissionsHtml(as);
-  return `<div class="as-head"><span class="as-icon">${ic('sparkles')}</span><div><h3>Chấm và duyệt bài</h3><p>Phát hiện lỗi · Kiểm chứng nguyên nhân · Luyện tập · Tiến bộ</p></div><span class="as-chip${approved ? ' is-resolved' : ''}">${approved ? 'Giáo viên đã duyệt' : 'Giáo viên quyết định'}</span></div>
-    ${agentNotice}
-    ${gradeButton}
-    ${!practiceJob && state!=='approved' && state!=='running' && (v2Enabled || CAP.unifiedReview) && CAP.aiReady ? '<p class="as-help">Bài này được chấm nháp trên máy chủ. Lựa chọn bên dưới dành cho trò chuyện.</p>' : ''}
-    ${state==='ready' && x && as.step!==1 ? '<button type="button" class="btn as-primary as-block" data-as="step" data-i="1">Xem và duyệt bản nháp</button>' : ''}
-    ${state==='approved' ? '<p class="as-ok">Đã duyệt. AI không tự thay đổi kết quả.</p>' : ''}
-    <div class="as-prov"><label class="as-lbl">Chọn AI cho bài làm<select data-asf="prov" ${dis(busy)}><option value="google" ${aiProv() === 'google' ? 'selected' : ''}>Gemini · Google</option>${CAP.aiReady ? `<option value="server" ${aiProv() === 'server' ? 'selected' : ''}>Gemini · khóa chung của hệ thống</option>` : ''}${KEY_PROVS.filter(hasKey).map((k) => `<option value="${k}" ${aiProv() === k ? 'selected' : ''}>${PROV_LABEL[k]} · ${esc(provModel(k))}</option>`).join('')}</select></label>
+  const aiOptions = as.step === 0 ? `
+    <details class="as-ctx" data-asd="provider" ${as.open.provider ? 'open' : ''}>
+      <summary>Cài đặt AI · ${esc(PROV_LABEL[aiProv()])}</summary>
+          <div class="as-prov"><label class="as-lbl">Chọn AI cho bài làm<select data-asf="prov" ${dis(busy)}><option value="google" ${aiProv() === 'google' ? 'selected' : ''}>Gemini · Google</option>${CAP.aiReady ? `<option value="server" ${aiProv() === 'server' ? 'selected' : ''}>Gemini · khóa chung của hệ thống</option>` : ''}${KEY_PROVS.filter(hasKey).map((k) => `<option value="${k}" ${aiProv() === k ? 'selected' : ''}>${PROV_LABEL[k]} · ${esc(provModel(k))}</option>`).join('')}</select></label>
       <button type="button" class="btn btn-sm as-btn" data-act="ai-connect">${ic('spark', 'ic-sm')}Kết nối ChatGPT, Claude, Gemini</button>
-      <p class="as-help">${aiProv() === 'google' ? 'Kết nối giống Hệ sinh thái 4.0: trình duyệt của thầy cô gọi Gemini qua Google Firebase, được Firebase App Check xác minh trang, không cần dán khóa API.' : aiProv() === 'server' ? 'AI chạy trên máy chủ Tường AI bằng khóa chung do Quản trị hệ thống cài đặt.' : 'Dùng tài khoản ' + PROV_INFO[aiProv()].short + ' của riêng thầy cô (mô hình ' + esc(provModel()) + '). Trình duyệt gửi thẳng tới ' + PROV_INFO[aiProv()].short + '.'}</p>
-      <p class="as-help">Khi bấm gửi, nội dung bài, ảnh bài làm (nếu chọn gửi kèm) và lịch sử trao đổi của bài này được gửi tới AI đã chọn. Giáo viên kiểm tra nhận xét và quyết định điểm.</p></div>
-    <nav class="as-steps" aria-label="Các bước nhận xét AI">${AS_STEPS.map(([i, t], k) => `<button type="button" data-as="step" data-i="${k}" ${as.step === k ? 'aria-current="step"' : ''} ${dis(busy)}>${ic(i)}<span>${k + 1}. ${t}</span></button>`).join('')}</nav>
-    ${as.ext ? `<div class="as-warn" role="alert">Trợ lý của bài này vừa được cập nhật ở cửa sổ khác. <button type="button" class="btn btn-sm as-btn" data-as="reload">Tải bản đã lưu</button></div>` : ''}
+      <p class="as-help">${aiProv() === 'google' ? 'Kết nối giống Hệ sinh thái 4.0: trình duyệt của thầy cô gọi Gemini qua Google Firebase, được Firebase App Check xác minh trang, không cần dán khóa API.' : aiProv() === 'server' ? 'AI chạy trên máy chủ Tường AI bằng khóa chung do Quản trị hệ thống cài đặt.' : 'Dùng tài khoản ' + PROV_INFO[aiProv()].short + ' của riêng thầy cô (mô hình ' + esc(provModel()) + '). Trình duyệt gửi thẳng tới ' + PROV_INFO[aiProv()].short + '.'}</p></div>
+    </details>
+    <p class="as-help">Khi gửi, AI nhận nội dung bài, ảnh đã chọn và lịch sử trò chuyện. Thầy cô quyết định điểm và nhận xét.</p>
+    ${gradeButton}
+    ${!practiceJob && state !== 'approved' && state !== 'running' && (v2Enabled || CAP.unifiedReview) && CAP.aiReady ? '<p class="as-help">Máy chủ chấm bản nháp. Lựa chọn AI bên trên dùng cho trò chuyện.</p>' : ''}` : '';
+  return `${as.ext ? `<div class="as-warn" role="alert">Bài vừa thay đổi ở cửa sổ khác. <button type="button" class="btn btn-sm as-btn" data-as="reload">Tải bản đã lưu</button></div>` : ''}
     ${as.err ? `<p class="as-err" role="alert">${esc(as.err)}</p>` : ''}
     ${as.msg ? `<p class="as-ok" role="status">${esc(as.msg)}</p>` : ''}
     ${busyLine ? `<p class="as-busy" role="status"><span class="spin"></span>${busyLine}</p>` : ''}
-    <div class="as-sec">${body}</div>`;
+    ${state === 'running' && !S.grading.has(p.id) && !busyLine ? '<p class="as-busy" role="status">AI đang chấm…</p>' : ''}
+    ${review}
+    ${agentNotice}
+    <nav class="mark-tools" aria-label="Công cụ hỗ trợ">${AS_TOOLS.map(([k, i, t]) => `<button type="button" data-as="step" data-i="${k}" aria-expanded="${as.step === k}" aria-controls="mark-tools-body" ${dis(busy)}>${ic(i, 'ic-sm')} ${t}</button>`).join('')}</nav>
+    <div id="mark-tools-body" class="as-sec" ${as.step === 1 ? 'hidden' : ''}>${aiOptions}${body}</div>`;
 }
 
 /* ---------- vào lớp, tài khoản ---------- */
