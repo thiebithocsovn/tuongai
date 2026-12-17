@@ -110,3 +110,7 @@ button.lh-stat:hover,button.lh-stat[aria-pressed=true]{border-color:var(--lh-blu
 }
 @media(max-width:355px){:root[data-layout="compact"] #side .lh-nav button{font-size:12px}}
 
+
+/* With browser zoom applied, percentage width is already relative to the scaled viewport. */
+#auth:has(#learning-map){width:100%!important}
+#auth #learning-map{flex-shrink:0}

@@ -47,3 +47,13 @@ test('search text is escaped and a zero pending count has no misleading badge', 
   assert.doesNotMatch(result, /<img|has-pending|class="bcnt"/);
   state.view.pq = '';
 });
+
+test('the roster shortcut requires an installed module and an active managed board', () => {
+  const options = {...teacher, profiles:true};
+  const shortcut = /data-act="tab" data-tab="learners" data-board="board-1"/;
+  assert.match(render(board,options), shortcut);
+  assert.doesNotMatch(render(board,teacher), shortcut);
+  assert.doesNotMatch(render(board,{...options,manage:false}), shortcut);
+  assert.doesNotMatch(render({...board,archived:true},options), shortcut);
+  assert.doesNotMatch(render({...board,trashed:true},options), shortcut);
+});

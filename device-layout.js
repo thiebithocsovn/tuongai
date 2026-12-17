@@ -48,6 +48,7 @@
   root.visualViewport?.addEventListener('resize', schedule, { passive: true });
   root.matchMedia?.('(pointer: coarse)').addEventListener?.('change', schedule);
   // The landing page uses its own viewport-fit rules; other app screens are unaffected.
+  if (!document.head || typeof document.createElement !== 'function') return;
   const landingFitScript = document.createElement('script');
   landingFitScript.src = './landing-viewport-fit.js?v=20261118b';
   landingFitScript.async = true;

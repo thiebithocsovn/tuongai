@@ -28,7 +28,7 @@
     document.getElementById('platform-manifest').href = './manifest-vercel.webmanifest';
   }
 </script>
-<script src="./device-layout.js?v=20261118a"></script>
+<script src="./device-layout.js?v=20261118a&amp;hub=20261217"></script>
 <link rel="canonical" href="https://tuonghoctap.vercel.app/">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <meta property="og:type" content="website">
@@ -2877,7 +2877,7 @@ body.dashboard-drag-active #grid .bcard:hover{transform:none!important}
 </style>
 <link rel="stylesheet" href="./admin-console.css?v=20261216hub1">
 <script src="./admin-console.js?v=20261217modules1"></script>
-<link rel="stylesheet" href="./learning-hub.css?v=20261217a">
+<link rel="stylesheet" href="./learning-hub.css?v=20261217b">
 <script src="./learning-hub.js?v=20261217a"></script>
 </head>
 <body>
@@ -5571,7 +5571,7 @@ function setupColumnScroll() {
 }
 
 const boardToolbarOpen = new Map();
-function boardToolbarHtml(b, {gv, manage, dir, review, compact = false, expanded = !compact}) {
+function boardToolbarHtml(b, {gv, manage, dir, review, profiles = false, compact = false, expanded = !compact}) {
   return `<section class="btool board-toolbar" aria-label="Công cụ quản lý lớp">
     <div class="board-toolbar-main">
       <label class="search">${ic('search')}<span class="sr">Tìm bài đăng</span><input id="bq" type="search" placeholder="Tìm bài đăng, học sinh…" value="${esc(S.view.pq || '')}"></label>
@@ -5590,7 +5590,7 @@ function boardToolbarHtml(b, {gv, manage, dir, review, compact = false, expanded
           ${manage ? `<button class="btn btn-soft board-toolbar-background" data-act="bg-pick" data-id="${esc(b.id)}">${ic('imgplus')}Đổi nền</button>` : ''}
         </div>
         ${gv ? `<div class="board-toolbar-insights" role="group" aria-label="Theo dõi và báo cáo học tập"><span class="board-toolbar-label">Theo dõi học tập</span><div class="board-toolbar-insight-actions">
-          ${manage && !b.trashed && !b.archived && window.TuongAiLearning ? `<button class="btn btn-soft" data-act="tab" data-tab="learners" data-board="${esc(b.id)}">${ic('users')}Hồ sơ học sinh</button>` : ''}
+          ${manage && !b.trashed && !b.archived && profiles ? `<button class="btn btn-soft" data-act="tab" data-tab="learners" data-board="${esc(b.id)}">${ic('users')}Hồ sơ học sinh</button>` : ''}
           <button class="btn btn-soft" data-act="progress" data-id="${esc(b.id)}" title="Tiến bộ học sinh">${ic('trend')}Tiến bộ học sinh</button>
           ${manage && !b.trashed ? `<button class="btn btn-soft" data-act="progress-tracker" data-id="${esc(b.id)}" title="ProgressTracker · AI Agent" aria-label="ProgressTracker · AI Agent · Theo dõi kỹ năng">${ic('spark')}Theo dõi AI</button>` : ''}
           ${manage ? `<button class="btn btn-soft" data-act="class-report" data-id="${esc(b.id)}" title="ClassReport · Báo cáo lớp" aria-label="ClassReport · Báo cáo lớp">${ic('chart')}Báo cáo lớp</button>` : ''}
@@ -5660,7 +5660,7 @@ function renderBoard(b) {
     ${!gv ? `<div class="gbanner" role="status"><div><strong>Bài giáo viên giao, bài của em và bài đã duyệt trong lớp</strong><p>Thầy cô đăng bài cho cả lớp. Điểm số và nhận xét bài của em được công bố khi giáo viên duyệt. Học sinh khác không xem được điểm của em.</p></div><button class="btn btn-brand" data-act="submit" data-id="${b.id}">${ic('send')}Nộp bài vào lớp</button></div>` : ''}
     ${S.batch && S.batch.boardId === b.id ? `<div class="batch" role="status"><span class="spin"></span><span>AI đang chấm bài ${Math.min(S.batch.done + 1, S.batch.total)}/${S.batch.total}</span><span class="bar"><i style="width:${(S.batch.done / S.batch.total) * 100}%"></i></span><button class="btn btn-sm btn-ghost" data-act="stop-batch">${ic('stop', 'ic-sm')}Dừng</button></div>` : ''}
     ${!aiOn() && !b.demo && isAdmin() ? `<div class="warnline row-between"><span>AI chấm bài chưa bật. Dán một khóa Gemini để mọi giáo viên dùng chung.</span><button class="btn btn-sm btn-navy" data-act="ai-settings">${ic('spark', 'ic-sm')}Bật AI chấm bài</button></div>` : ''}
-    ${boardToolbarHtml(b, {gv, manage, dir, review, compact, expanded: boardToolbarOpen.get(b.id) ?? !compact})}
+    ${boardToolbarHtml(b, {gv, manage, dir, review, profiles: !!window.TuongAiLearning, compact, expanded: boardToolbarOpen.get(b.id) ?? !compact})}
     <div id="column-scroll-control" class="column-scroll-control" hidden role="group" aria-label="Cuộn ngang để xem các cột của lớp">
       <span class="column-scroll-title">${ic('cols3','ic-sm')} Kéo ngang để xem thêm cột</span>
       <button type="button" class="column-scroll-arrow" id="column-scroll-prev" aria-label="Xem cột phía trước" title="Sang trái">${ic('arrowl')}</button>
