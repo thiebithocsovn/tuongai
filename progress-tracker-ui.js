@@ -8,7 +8,7 @@ function open(board, { canUse, openModal, toast, esc, posts, getPost, openDetail
   const model=host.TuongAiProgressTracker;
   if (!model) { toast('Chưa tải được ProgressTracker. Hãy tải lại trang.'); return; }
   const modal=openModal({
-    title:'ProgressTracker · '+board.name, wide:true, cls:'progress-modal',
+    title:'Tiến bộ theo kỹ năng · '+board.name, wide:true, cls:'progress-modal',
     body:'<div class="modal-b" id="pt-panel"></div>',
     foot:'<button class="btn btn-ghost" data-close>Đóng</button>',
   });
@@ -37,9 +37,9 @@ function open(board, { canUse, openModal, toast, esc, posts, getPost, openDetail
     const visible=data.students.filter(s=>
       (filter==='all' || s.status===filter ||
         (filter==='unassessed' && s.skills.some(x=>x.status==='unassessed'))) &&
-      (!query || (s.name+' '+s.className).toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))));
+      (!query || (s.name+' '+s.className+' '+s.code).toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))));
     const cards=[
-      ['Học sinh / phiên',summary.students],
+      ['Hồ sơ và bài chưa ghép',summary.students],
       ['Bài có điểm GV duyệt',summary.reviewedScores],
       ['Lượt luyện tập xác minh',summary.verifiedAttempts],
       ['Kỹ năng đã khắc phục',summary.skillsResolved],
@@ -47,7 +47,7 @@ function open(board, { canUse, openModal, toast, esc, posts, getPost, openDetail
     const rows=visible.map((s,i)=>{
       const delta=s.scoreDelta==null?'Chưa đủ bài':(s.scoreDelta>0?'+':'')+fmtNum(s.scoreDelta)+' /10';
       const identity=s.identityConfidence==='name_only'?' · Cần đối chiếu định danh':'';
-      return '<tr><td><strong>'+esc(s.name)+'</strong><small style="display:block">'+
+      return '<tr><td><strong>'+esc((s.code?s.code+' · ':'')+s.name)+'</strong><small style="display:block">'+
         esc(s.className||'Chưa ghi lớp')+identity+'</small></td><td>'+s.approvedScores.length+
         '</td><td>'+fmtNum(s.scoreAverage)+'</td><td>'+esc(delta)+'</td><td>'+
         (s.skillsTotal?s.skillsResolved+'/'+s.skillsTotal:'—')+
@@ -81,15 +81,15 @@ function open(board, { canUse, openModal, toast, esc, posts, getPost, openDetail
       '<p class="meta">Chỉ ghi “Đã khắc phục” khi mọi bài luyện tập liên quan có đánh giá gần nhất đạt và có căn cứ xác minh của giáo viên.</p></section>'+
       '<section class="pg-box"><h4>Độ tin cậy dữ liệu</h4>'+
       '<p class="meta">Chỉ tính lớp '+esc(board.name)+
-      '. Học sinh nộp ở các thiết bị khác nhau có thể xuất hiện ở nhiều dòng; '+
-      'không tự gộp chỉ bằng họ tên. Không dùng thống kê này làm minh chứng thực nghiệm nếu chưa thẩm định.</p></section></div>'+
+      '. Các bài được ghép cùng mã học sinh sẽ hiển thị chung. '+
+      'Bài chưa ghép được giữ riêng để giáo viên đối chiếu.</p></section></div>'+
       '<div class="row-gap" style="align-items:end;flex-wrap:wrap;margin:12px 0">'+
       '<label class="fld"><span>Trạng thái</span><select id="pt-filter">'+[
         ['all','Tất cả'],['unassessed','Chưa đủ đánh giá'],['remains','Còn mắc lỗi'],
         ['improving','Đang cải thiện'],['resolved','Đã khắc phục'],['no_evidence','Chưa xác minh lỗi'],
       ].map(x=>'<option value="'+x[0]+'"'+(x[0]===filter?' selected':'')+'>'+x[1]+'</option>').join('')+
       '</select></label>'+
-      '<label class="fld"><span>Tìm học sinh</span><input id="pt-search" type="search" placeholder="Tên hoặc lớp" value="'+
+      '<label class="fld"><span>Tìm học sinh</span><input id="pt-search" type="search" placeholder="Mã, tên hoặc lớp" value="'+
       esc(query)+'"></label><button type="button" class="btn btn-soft" id="pt-refresh">Cập nhật</button></div>'+
       (rows?'<div class="tbl-wrap"><table class="tbl"><thead><tr>'+
        '<th>Học sinh</th><th>Bài duyệt</th><th>Điểm TB /10</th>'+
