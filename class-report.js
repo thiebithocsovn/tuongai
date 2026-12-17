@@ -11,7 +11,8 @@
   const cleanNote = note => text(note).slice(0, 700);
   const allowed = new Set(['resolved', 'remains', 'improving']);
   function weekOf(when) {
-    const d = new Date(when);
+    if(root.TuongLearning)return root.TuongLearning.vnWeek(when);
+    const d = new Date(when + 7*3600000);
     const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
     monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
     return monday.toISOString().slice(0, 10);
@@ -34,16 +35,18 @@
     const from = Number.isFinite(options.startAt) ? options.startAt : -Infinity;
     const to = Number.isFinite(options.endAt) ? options.endAt : Infinity;
     const candidate = (Array.isArray(posts) ? posts : []).filter(p => {
-      if (!p || p.boardId !== board.id || p.by !== 'hs') return false;
+      if (!p || p.boardId !== board.id || !(root.TuongLearning?.work(p) ?? (p.by==='hs'||(p.by==='gv'&&p.teacher?.postType==='student_work')))) return false;
       const at = time(p.createdAt);
       return at >= from && at <= to;
     });
     const skills = new Map(), weeks = new Map(), sessions = new Set();
-    const entries = [];
+    const entries = [],verified=new Set();
+    let unlinked=0;
     let reviewed = 0, submitted = candidate.length, totalPoints = 0, confirmed = 0;
     let verifiedAttempts = 0, resolvedAttempts = 0, unassessedSkills = 0;
     for (const p of candidate) {
       const createdAt = time(p.createdAt);
+      if(p.verifiedId) verified.add(p.verifiedId); else unlinked++;
       if (text(p.studentToken).length >= 16)
         sessions.add('token:' + p.studentToken);
       else
@@ -54,7 +57,7 @@
       week.submitted++;
       const approvedAt = time(p.teacher?.approvedAt);
       const value = number(p.teacher?.score);
-      const hasGrade = approvedAt > 0 && value !== null && value >= 0 && value <= maxScore;
+      const hasGrade = approvedAt > 0 && (root.TuongLearning ? root.TuongLearning.score(p,maxScore)!==null : value!==null && value>=0 && value<=maxScore);
       const converted = hasGrade ? round(value / maxScore * 10) : null;
       if (hasGrade) {
         reviewed++; totalPoints += converted; week.reviewed++; week.sumScore10 += converted;
@@ -88,7 +91,7 @@
         }
       }
       entries.push({
-        postId: text(p.id), studentName: text(p.studentName) || 'Chưa ghi tên',
+        postId: text(p.id), studentCode:text(p.verifiedCode), studentName: text(p.studentName) || 'Chưa ghi tên',
         studentClass: text(p.studentClass), createdAt,
         status: hasGrade ? 'Giáo viên đã duyệt điểm' : approvedAt ? 'Đã duyệt, điểm chưa hợp lệ' : 'Chưa duyệt',
         score10: converted, teacherComment: approvedAt ? cleanNote(p.teacher?.note) : '',
@@ -105,7 +108,7 @@
     const summary = {
       submitted, reviewed, pending, approvalRate: submitted ? round(reviewed / submitted * 100) : null,
       avgScore10: reviewed ? round(totalPoints / reviewed) : null,
-      studentSessions: sessions.size, confirmedErrors: confirmed, verifiedAttempts, resolvedAttempts,
+      verifiedStudents:verified.size,unlinked,studentSessions: sessions.size, confirmedErrors: confirmed, verifiedAttempts, resolvedAttempts,
       unassessedSkills,
     };
     const recommendations = [];
@@ -123,7 +126,7 @@
       startAt:Number.isFinite(from)?from:null, endAt:Number.isFinite(to)?to:null,
       summary, weekly, topSkills, entries, recommendations,
       note:'Chỉ thống kê dữ liệu trong bảng và kỳ đã chọn. Điểm AI chưa duyệt không được tính. ' +
-        'Số phiên học sinh không phải số học sinh duy nhất. Số lượt đạt không phải chứng minh tự động rằng đã khắc phục lỗi.',
+        'Bài chưa ghép vẫn được tính vào tổng bài và điểm, không dùng để đếm học sinh có hồ sơ. Số lượt đạt không phải chứng minh tự động rằng đã khắc phục lỗi.',
     };
   }
   root.TuongAiClassReport = Object.freeze({ build });
