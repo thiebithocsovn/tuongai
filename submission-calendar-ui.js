@@ -6,17 +6,17 @@ function start(board,deps){
   var scope='board',tab='date',period='day',dateKey=localKey(new Date()),monthKey=dateKey.slice(0,7);
   var search='',student='all',state='all',selected='',limit=50;
   var modal=deps.openModal({
-    title:'Bài nộp & tiến bộ · '+board.name,wide:true,cls:'progress-modal submission-browser',
+    title:'Lịch nộp bài · '+board.name,wide:true,cls:'progress-modal submission-browser',
     body:'<div class="modal-b" id="pg"></div>',
     foot:'<button class="btn btn-ghost" data-close>Đóng</button><button class="btn btn-brand" data-pt2-export>Xuất Excel hoặc in PDF</button>'
   });
   var root=modal.el.querySelector('#pg');
   var esc=deps.esc;
   function localKey(d){
-    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    return host.TuongLearning.vnDay(d);
   }
   function dayDate(key){
-    var d=new Date(key+'T12:00:00');
+    var d=new Date(key+'T12:00:00+07:00');
     return Number.isFinite(d.getTime())?d:new Date();
   }
   function keyOf(p){
@@ -31,14 +31,14 @@ function start(board,deps){
   }
   function fmtTime(p){
     var t=timeOf(p);
-    return t?new Date(t).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'Chưa có giờ nộp';
+    return t?new Date(t).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}):'Chưa có giờ nộp';
   }
   function fmtDate(key){
     var d=dayDate(key);
-    return d.toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'});
+    return d.toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric'});
   }
   function shift(days){
-    var d=dayDate(dateKey);d.setDate(d.getDate()+days);
+    var d=dayDate(dateKey);d.setUTCDate(d.getUTCDate()+days);
     dateKey=localKey(d);monthKey=dateKey.slice(0,7);
   }
   function authorized(){
@@ -48,7 +48,7 @@ function start(board,deps){
       return b&&!b.demo&&!b.trashed&&deps.canUse(b);
     });
     return p.filter(function(x){
-      return x&&x.by==='hs'&&x.id&&!deps.isTeacherAnnouncement(x)&&timeOf(x)>0;
+      return x&&host.TuongLearning.work(x)&&x.id&&!deps.isTeacherAnnouncement(x)&&timeOf(x)>0;
     }).sort(function(a,b){return timeOf(b)-timeOf(a);});
   }
   function stateLabel(p){
@@ -65,7 +65,7 @@ function start(board,deps){
     var max=Number(b&&b.assignment&&b.assignment.maxScore)||10;
     return n.toLocaleString('vi-VN',{maximumFractionDigits:2})+' / '+max;
   }
-  function groupKey(p){return String(p.studentName||'').trim().toLocaleLowerCase('vi')+'|'+String(p.studentClass||'').trim().toLocaleLowerCase('vi');}
+  function groupKey(p){return host.TuongLearning.identity(p);}
   function calendar(posts){
     var parts=monthKey.split('-').map(Number),y=parts[0],m=parts[1];
     var first=new Date(y,m-1,1),len=new Date(y,m,0).getDate();
@@ -84,7 +84,7 @@ function start(board,deps){
     if(!root.isConnected)return;
     var all=authorized();if(!root.isConnected)return;
     var students=new Map();
-    all.forEach(function(p){var id=groupKey(p);if(!students.has(id))students.set(id,[(p.studentName||'Chưa ghi tên'),p.studentClass||'']);});
+    all.forEach(function(p){var id=groupKey(p);if(!students.has(id))students.set(id,[(p.verifiedCode?p.verifiedCode+' · ':'Chưa ghép · ')+(p.studentName||'Chưa ghi tên'),p.studentClass||'']);});
     var keys=Array.from(students.keys()).sort(function(a,b){return a.localeCompare(b,'vi');});
     var q=search.trim().toLocaleLowerCase('vi');
     var cutoff=Date.now()-(period==='7'?7:30)*86400000;
@@ -105,9 +105,9 @@ function start(board,deps){
     var active=filtered.find(function(p){return p.id===selected;});
     var pos=filtered.findIndex(function(p){return p.id===selected;});
     if(pos>=limit)limit=Math.ceil((pos+1)/50)*50;
-    var reviewed=filtered.filter(function(p){return !!p.teacher?.approvedAt;}).length;
+    var reviewed=filtered.filter(function(p){return deps.finalScore(p)!=null;}).length;
     var uniq=new Set(filtered.map(groupKey)).size;
-    var statCards=[['Bài nộp',filtered.length],['Đã duyệt',reviewed],['Chờ giáo viên duyệt',filtered.length-reviewed],['Học sinh / nhóm tên',uniq]]
+    var statCards=[['Bài nộp',filtered.length],['Đã duyệt',reviewed],['Chờ giáo viên duyệt',filtered.length-reviewed],['Hồ sơ và bài chưa ghép',uniq]]
       .map(function(x){return '<div class="pt2-stat"><span>'+x[0]+'</span><b>'+x[1].toLocaleString('vi-VN')+'</b></div>';}).join('');
     var title=tab==='student'?'Lịch sử bài nộp':period==='day'?'Ngày '+fmtDate(dateKey):period==='7'?'7 ngày gần nhất':'30 ngày gần nhất';
     var cards=filtered.slice(0,limit).map(function(p){
@@ -140,7 +140,7 @@ function start(board,deps){
       '<div class="pt2-tabs" role="tablist" aria-label="Quản lý bài nộp">'+
       '<button type="button" data-pt2-tab="date" aria-selected="'+(tab==='date')+'">📅 Bài nộp theo ngày</button>'+
       '<button type="button" data-pt2-tab="student" aria-selected="'+(tab==='student')+'">👤 Theo học sinh</button>'+
-      '<button type="button" data-pt2-legacy>📈 Phân tích tiến bộ</button>'+
+      '<button type="button" data-pt2-roster>Hồ sơ học sinh</button>'+
       '<button type="button" data-pt2-export>📄 Báo cáo</button></div>'+
       '<div class="pt2-toolbar"><label>Phạm vi <select id="pt2-scope"><option value="board"'+(scope==='board'?' selected':'')+'>Bảng này</option><option value="all"'+(scope==='all'?' selected':'')+'>Tất cả bảng tôi quản lý</option></select></label>'+
       '<label>Tìm nhanh <input id="pt2-search" type="search" value="'+esc(search)+'" placeholder="Tên học sinh, lớp, bảng"></label>'+
@@ -162,7 +162,7 @@ function start(board,deps){
         '</section>'+
         '<section class="pt2-panel pt2-right"><div class="pt2-section-head"><h3>03 · Xem trước bài nộp</h3></div>'+preview+'</section>'+
       '</div><p class="pt2-bottom-note">Chỉ hiển thị bài nộp thuộc các bảng được quyền quản lý. Thời gian lấy từ bản ghi nộp thực tế; xem và chấm trong bài gốc.</p></div>';
-    root.querySelector('#pt2-scope').onchange=function(e){scope=e.target.value;student='all';selected='';limit=50;draw();};
+    root.querySelector('#pt2-scope').onchange=async function(e){const next=e.target.value;if(next==='all'&&!await deps.prepareAll()){e.target.value=scope;return}scope=next;student='all';selected='';limit=50;draw();};
     root.querySelector('#pt2-search').onchange=function(e){search=e.target.value;selected='';limit=50;draw();};
     root.querySelector('#pt2-status').onchange=function(e){state=e.target.value;selected='';limit=50;draw();};
     root.querySelector('#pt2-student').onchange=function(e){student=e.target.value;tab='student';selected='';limit=50;draw();};
@@ -183,10 +183,10 @@ function start(board,deps){
     root.querySelector('[data-pt2-more]')?.addEventListener('click',function(){limit+=50;draw();});
     root.querySelector('[data-pt2-detail]')?.addEventListener('click',function(e){
       var p=deps.getPost(e.currentTarget.dataset.pt2Detail);
-      if(!p||!deps.canUse(deps.getBoard(p.boardId))||p.by!=='hs')return deps.toast('Không thể mở bài hoặc đã hết quyền truy cập.');
+      if(!p||!deps.canUse(deps.getBoard(p.boardId))||!host.TuongLearning.work(p))return deps.toast('Không thể mở bài hoặc đã hết quyền truy cập.');
       deps.openDetail(p.id,false);
     });
-    root.querySelector('[data-pt2-legacy]').onclick=function(){modal.close();deps.openLegacy();};
+    root.querySelector('[data-pt2-roster]').onclick=function(){modal.close();deps.openRoster();};
     root.querySelectorAll('[data-pt2-export]').forEach(function(el){el.onclick=function(){modal.close();deps.openExport();};});
   }
   modal.el.querySelector('.modal-f [data-pt2-export]')?.addEventListener('click',function(){modal.close();deps.openExport();});
