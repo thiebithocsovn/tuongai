@@ -7,10 +7,8 @@ const date = x => typeof x === 'number' && Number.isFinite(x) ? x :
   (typeof x === 'string' ? Date.parse(x) || 0 : 0);
 const verdicts = new Set(['resolved','improving','remains']);
 function identity(p) {
-  const token = clean(p.studentToken);
-  return token.length >= 16 ?
-    { key:'device:' + token, confidence:'device' } :
-    { key:'name:' + norm(p.studentName) + '|' + norm(p.studentClass), confidence:'name_only' };
+  const key=root.TuongLearning?.identity(p) || (p.verifiedId?'roster:'+p.verifiedId:'unverified:'+p.id);
+  return {key,confidence:p.verifiedId?'verified':'name_only'};
 }
 function reviews(p) {
   const assist = p.teacher?.assist;
@@ -34,10 +32,10 @@ function buildBoard(posts, boardId, maxScore=10) {
   const m = new Map();
   const max = Number(maxScore) > 0 ? Number(maxScore) : 10;
   for (const p of Array.isArray(posts) ? posts : []) {
-    if (!p || p.by !== 'hs' || p.boardId !== boardId || !clean(p.studentName)) continue;
+    if (!p || !(root.TuongLearning?.work(p) ?? (p.by==='hs'||(p.by==='gv'&&p.teacher?.postType==='student_work'))) || p.boardId !== boardId) continue;
     const identityData = identity(p);
     if (!m.has(identityData.key)) m.set(identityData.key, {
-      name:clean(p.studentName), className:clean(p.studentClass),
+      code:clean(p.verifiedCode),name:clean(p.studentName)||'Chưa ghi tên', className:clean(p.studentClass),
       identityConfidence:identityData.confidence, postIds:[],
       latestPostId:'', latestPostAt:0, approvedScores:[], pendingPosts:0,
       confirmedErrors:0, verifiedAttempts:0, skillMap:new Map(),
@@ -48,8 +46,8 @@ function buildBoard(posts, boardId, maxScore=10) {
       s.latestPostAt = date(p.createdAt); s.latestPostId = p.id;
     }
     const approvedAt = date(p.teacher?.approvedAt);
-    if (!approvedAt) s.pendingPosts++;
-    const score = p.teacher?.score;
+    const score = root.TuongLearning?root.TuongLearning.score(p,max):p.teacher?.score;
+    if (!approvedAt||typeof score!=='number'||score<0||score>max) s.pendingPosts++;
     if (approvedAt && typeof score === 'number' && Number.isFinite(score) &&
         score >= 0 && score <= max)
       s.approvedScores.push({ at: date(p.createdAt) || approvedAt,
