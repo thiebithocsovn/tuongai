@@ -9,7 +9,7 @@ function open(board, deps) {
   if (!engine) { deps.toast('Chưa tải được ClassReport. Hãy tải lại trang.'); return; }
   let period='all', from='', to='', busy=false;
   const modal=deps.openModal({
-    title:'ClassReport · '+board.name,wide:true,
+    title:'Báo cáo lớp · '+board.name,wide:true,
     body:'<div class="modal-b" id="cr-root"></div>',
     foot:'<button class="btn btn-ghost" data-close>Đóng</button>',
   });
@@ -19,7 +19,7 @@ function open(board, deps) {
     ? n.toLocaleString('vi-VN',{maximumFractionDigits:2}) : '—';
   const pct=n=>n===null?'—':fmt(n)+'%';
   const dateValue=v=>typeof v==='number' && Number.isFinite(v)
-    ? new Date(v).toLocaleDateString('vi-VN'):'—';
+    ? new Date(v).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—';
   const csvSafe=s=>{
     if (typeof s==='number' && Number.isFinite(s)) return String(s);
     const v=String(s??'');
@@ -33,8 +33,8 @@ function open(board, deps) {
     if(period==='30')return {startAt:now-30*86400000,endAt:now};
     if(period!=='custom')return {};
     if(from && to && from>to)throw new Error('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.');
-    const startAt=from?new Date(from+'T00:00:00').getTime():null;
-    const endAt=to?new Date(to+'T23:59:59.999').getTime():null;
+    const startAt=from?new Date(from+'T00:00:00+07:00').getTime():null;
+    const endAt=to?new Date(to+'T23:59:59.999+07:00').getTime():null;
     if(startAt!==null&&!Number.isFinite(startAt) || endAt!==null&&!Number.isFinite(endAt))
       throw new Error('Ngày báo cáo không hợp lệ.');
     return { ...(startAt!==null?{startAt}:{}), ...(endAt!==null?{endAt}:{}) };
@@ -53,7 +53,7 @@ function open(board, deps) {
     const s=r.summary;
     return [['Bài học sinh nộp',s.submitted],['Bài có điểm GV duyệt',s.reviewed],
       ['Bài chưa có điểm duyệt hợp lệ',s.pending],['Tỷ lệ bài có điểm duyệt',pct(s.approvalRate)],
-      ['Điểm trung bình /10',fmt(s.avgScore10)],['Số phiên học sinh',s.studentSessions],
+      ['Điểm trung bình /10',fmt(s.avgScore10)],['Học sinh đã ghép',s.verifiedStudents],['Bài chưa ghép',s.unlinked],
       ['Lỗi được giáo viên xác nhận',s.confirmedErrors],['Lượt luyện tập GV đánh giá',s.verifiedAttempts]]
       .map(x=>'<div class="stat"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join('');
   }
@@ -120,7 +120,7 @@ function open(board, deps) {
       ['Bài chưa có điểm duyệt hợp lệ',s.pending],
       ['Tỷ lệ có điểm GV duyệt (%)',s.approvalRate??'Chưa có dữ liệu'],
       ['Điểm TB thang 10',s.avgScore10??'Chưa có dữ liệu'],
-      ['Số phiên học sinh (không phải số người)',s.studentSessions],
+      ['Học sinh đã ghép',s.verifiedStudents],['Bài chưa ghép',s.unlinked],
       ['Lỗi giáo viên xác nhận',s.confirmedErrors],
       ['Lượt luyện tập giáo viên đánh giá',s.verifiedAttempts],
       ['Số lượt đánh giá Đã khắc phục',s.resolvedAttempts],
@@ -134,7 +134,7 @@ function open(board, deps) {
       'Điểm /10 GV duyệt','Kỹ năng/lỗi đã xác nhận','Nhận xét GV đã duyệt']];
     for(let i=0;i<r.entries.length;i++){
       const x=r.entries[i];
-      entries.push([i+1,x.studentName,x.studentClass,dateValue(x.createdAt),x.status,
+      entries.push([i+1,(x.studentCode?x.studentCode+' · ':'')+x.studentName,x.studentClass,dateValue(x.createdAt),x.status,
         x.score10??'',x.confirmedSkills.join('; '),x.teacherComment]);
     }
     const skills=[['Kỹ năng','Số lỗi GV xác nhận','Lượt luyện tập GV đánh giá',
